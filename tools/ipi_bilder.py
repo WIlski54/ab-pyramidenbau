@@ -1,14 +1,17 @@
-"""Bilder für Ipi mit dem lokalen ComfyUI (Flux schnell).
+"""Bilder für Ipi mit dem lokalen ComfyUI (Flux schnell für das Porträt, AdvancedLivePortrait für Mund/Augen).
 
   python tools/ipi_bilder.py kandidaten                 Porträt-Kandidaten (Seeds 1–8) -> ROH/kandidat_<seed>.png
   python tools/ipi_bilder.py bogen <praefix>            Kontaktbogen aller ROH/<praefix>*.png -> ROH/bogen_<praefix>.jpg
   python tools/ipi_bilder.py rahmen <basis.png> --mund X,Y,W,H --augen X,Y,W,H
                                                         zeichnet die Rechtecke ein -> ROH/rahmen.png (Kontrolle)
   python tools/ipi_bilder.py varianten <basis.png> --mund X,Y,W,H --augen X,Y,W,H
-                                                        Inpainting: mund1..3, augen_zu, seite (Seeds 1–3) -> ROH/<name>_s<seed>.png
+                                                        LivePortrait-Ausdrücke -> ROH/lp_basis.png + lp_mund1..3, lp_augen_zu, lp_seite
+                                                        (jede Variante weich in lp_basis eingeblendet, außerhalb ihres Rechtecks pixelgleich)
   python tools/ipi_bilder.py export basis=<datei> [mund1=<datei> mund2=… mund3=… augen_zu=… seite=…]
                                                         -> static/ipi/ipi_<name>.webp + static/ipi/ebenen.json
 Rechtecke in Pixeln des Originals (832×1024). Fehlen mund1–3 beim Export, nutzt ipi.js die Notlösung (Verzerrung).
+Flux-schnell-Inpainting wurde verworfen (graue Flecken, Mund öffnet nicht); LivePortrait braucht die ComfyUI-Erweiterung
+„ComfyUI-AdvancedLivePortrait“ (Knoten ExpressionEditor).
 """
 import json
 import sys
@@ -34,12 +37,18 @@ PORTRAET = ('head-and-shoulders portrait of an ancient Egyptian farmer working a
             'painterly digital illustration, warm golden afternoon light, rich detail, '
             'Old Kingdom Egypt around 2560 BC, no wheels, no modern objects, no text, no letters, no signature')
 NEUTRAL = 'mouth closed, eyes open'
+# LivePortrait ExpressionEditor: Regler je Variante (Rest 0). LivePortrait berechnet das ganze Gesicht neu und
+# bewegt beim Mundöffnen den Kopf leicht mit – deshalb wird auch das Grundbild mit LivePortrait erzeugt (alle Regler 0)
+# und jede Variante nur innerhalb ihrer weichen Maske eingeblendet.
+LP_NULL = dict(rotate_pitch=0, rotate_yaw=0, rotate_roll=0, blink=0, eyebrow=0, wink=0, pupil_x=0, pupil_y=0,
+               aaa=0, eee=0, woo=0, smile=0, src_ratio=1, sample_ratio=1, crop_factor=2)
 VARIANTEN = {
-    'mund1': ('mund', 'mouth slightly open as if speaking a word', 0.65),
-    'mund2': ('mund', 'mouth open, speaking, teeth slightly visible', 0.65),
-    'mund3': ('mund', 'mouth wide open in a rounded oh shape, speaking', 0.7),
-    'augen_zu': ('augen', 'eyes closed, relaxed eyelids, blinking', 0.6),
-    'seite': ('augen', 'eyes looking sideways to the left, thoughtful', 0.6),
+    'basis': (None, {}),
+    'mund1': ('mund', {'aaa': 25}),
+    'mund2': ('mund', {'aaa': 50}),
+    'mund3': ('mund', {'aaa': 80}),
+    'augen_zu': ('augen', {'blink': -20}),
+    'seite': ('augen', {'pupil_x': 15, 'pupil_y': 8}),
 }
 
 
@@ -87,24 +96,11 @@ def wf_basis(prompt, seed):
     }
 
 
-def wf_inpaint(prompt, seed, bild, maske, denoise):
-    """Nur der Maskenbereich wird neu gemalt; ImageCompositeMasked hält alles außerhalb pixelgleich."""
+def wf_ausdruck(bild, regler):
     return {
-        '1': {'class_type': 'CheckpointLoaderSimple', 'inputs': {'ckpt_name': 'flux1-schnell-fp8.safetensors'}},
-        '2': {'class_type': 'CLIPTextEncode', 'inputs': {'text': prompt, 'clip': ['1', 1]}},
-        '3': {'class_type': 'CLIPTextEncode', 'inputs': {'text': '', 'clip': ['1', 1]}},
-        '10': {'class_type': 'LoadImage', 'inputs': {'image': bild}},
-        '11': {'class_type': 'LoadImage', 'inputs': {'image': maske}},
-        '12': {'class_type': 'ImageToMask', 'inputs': {'image': ['11', 0], 'channel': 'red'}},
-        '13': {'class_type': 'VAEEncode', 'inputs': {'pixels': ['10', 0], 'vae': ['1', 2]}},
-        '14': {'class_type': 'SetLatentNoiseMask', 'inputs': {'samples': ['13', 0], 'mask': ['12', 0]}},
-        '5': {'class_type': 'KSampler', 'inputs': {'model': ['1', 0], 'positive': ['2', 0], 'negative': ['3', 0],
-              'latent_image': ['14', 0], 'seed': seed, 'steps': 4, 'cfg': 1.0, 'sampler_name': 'euler',
-              'scheduler': 'simple', 'denoise': denoise}},
-        '6': {'class_type': 'VAEDecode', 'inputs': {'samples': ['5', 0], 'vae': ['1', 2]}},
-        '15': {'class_type': 'ImageCompositeMasked', 'inputs': {'destination': ['10', 0], 'source': ['6', 0],
-               'x': 0, 'y': 0, 'resize_source': False, 'mask': ['12', 0]}},
-        '7': {'class_type': 'SaveImage', 'inputs': {'images': ['15', 0], 'filename_prefix': 'ipi_var'}},
+        '1': {'class_type': 'LoadImage', 'inputs': {'image': bild}},
+        '2': {'class_type': 'ExpressionEditor', 'inputs': dict(LP_NULL, **regler, src_image=['1', 0])},
+        '3': {'class_type': 'SaveImage', 'inputs': {'images': ['2', 0], 'filename_prefix': 'ipi_lp'}},
     }
 
 
@@ -113,13 +109,13 @@ def rechteck(text):
     return x, y, w, h
 
 
-def maske(rect, pfad):
-    """Weiche Ellipse im Rechteck. Innenabstand 20 %, Unschärfe 5 % -> am Rechteckrand ist die Maske 0,
-    so dass ipi.js genau dieses Rechteck aus der Variante über das Grundbild legen kann."""
+def maske(rect):
+    """Weiche Ellipse im Rechteck. Innenabstand 12 %, Unschärfe σ = 3,5 % (≈ 3σ < 12 %) -> am Rechteckrand ist die
+    Maske 0, so dass ipi.js genau dieses Rechteck aus der Variante über das Grundbild legen kann."""
     x, y, w, h = rect
     m = Image.new('L', (BREITE, HOEHE), 0)
-    ImageDraw.Draw(m).ellipse([x + w * 0.2, y + h * 0.2, x + w * 0.8, y + h * 0.8], fill=255)
-    m.filter(ImageFilter.GaussianBlur(min(w, h) * 0.05)).convert('RGB').save(pfad)
+    ImageDraw.Draw(m).ellipse([x + w * 0.12, y + h * 0.12, x + w * 0.88, y + h * 0.88], fill=255)
+    return m.filter(ImageFilter.GaussianBlur(min(w, h) * 0.035))
 
 
 def argumente():
@@ -166,21 +162,21 @@ def cmd_rahmen(basis, rects):
     print(ROH / 'rahmen.png')
 
 
-def cmd_varianten(basis, rects):
-    name_bild = hochladen(ROH / basis)
-    masken = {}
-    for teil in ('mund', 'augen'):
-        p = ROH / f'maske_{teil}.png'
-        maske(rects[teil], p)
-        masken[teil] = hochladen(p)
-    (ROH / 'regionen.json').write_text(json.dumps({'basis': basis, 'mund': rects['mund'], 'augen': rects['augen']}),
+def cmd_varianten(quelle, rects):
+    bild = hochladen(ROH / quelle)
+    masken = {teil: maske(rects[teil]) for teil in ('mund', 'augen')}
+    (ROH / 'regionen.json').write_text(json.dumps({'quelle': quelle, 'mund': rects['mund'], 'augen': rects['augen']}),
                                        encoding='utf-8')
-    for name, (teil, zusatz, denoise) in VARIANTEN.items():
-        for seed in (1, 2, 3):
-            t = time.time()
-            daten = ausfuehren(wf_inpaint(f'{PORTRAET}, {zusatz}', seed, name_bild, masken[teil], denoise), '7')
-            (ROH / f'{name}_s{seed}.png').write_bytes(daten)
-            print(f'{name}_s{seed}.png  {time.time() - t:.1f}s', flush=True)
+    grund = None
+    for name, (teil, regler) in VARIANTEN.items():        # 'basis' kommt zuerst
+        t = time.time()
+        pfad = ROH / f'lp_{name}.png'
+        pfad.write_bytes(ausfuehren(wf_ausdruck(bild, regler), '3'))
+        if teil is None:
+            grund = Image.open(pfad).convert('RGB')
+        else:
+            Image.composite(Image.open(pfad).convert('RGB'), grund, masken[teil]).save(pfad)
+        print(f'lp_{name}.png  {time.time() - t:.1f}s', flush=True)
 
 
 def cmd_export(zuordnung):

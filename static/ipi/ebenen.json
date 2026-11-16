@@ -1,0 +1,24 @@
+{
+ "breite": 640,
+ "hoehe": 788,
+ "mund": {
+  "x": 231,
+  "y": 310,
+  "w": 192,
+  "h": 172
+ },
+ "augen": {
+  "x": 202,
+  "y": 212,
+  "w": 243,
+  "h": 91
+ },
+ "bilder": {
+  "basis": "ipi_basis.webp",
+  "mund1": "ipi_mund1.webp",
+  "mund2": "ipi_mund2.webp",
+  "mund3": "ipi_mund3.webp",
+  "augen_zu": "ipi_augen_zu.webp",
+  "seite": "ipi_seite.webp"
+ }
+}
