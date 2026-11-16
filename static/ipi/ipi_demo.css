@@ -1,0 +1,27 @@
+:root{--sand:#f7ecd6;--rand:#d9bf8c;--braun:#7a5216;--knopf:#a8691d}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:#efe6d3;color:#3b2a14}
+.kopf{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;padding:10px 18px;background:var(--sand);
+  border-bottom:2px solid var(--rand)}
+.kopf h1{margin:0;font-size:22px}.kopf .hinweis{font-size:14px;opacity:.8;flex:1}.kopf a{color:var(--braun);font-weight:700}
+.buehne{display:grid;grid-template-columns:minmax(260px,46vh) minmax(300px,1fr);gap:22px;max-width:1200px;
+  margin:18px auto;padding:0 16px;align-items:start}
+@media (max-width:760px){.buehne{grid-template-columns:1fr}.figur{max-width:360px;margin:0 auto}}
+.figur canvas{display:block;width:100%;height:auto;border-radius:16px;background:#e9dcc0;box-shadow:0 8px 24px rgba(60,40,10,.2)}
+.ki-hinweis{font-size:12px;opacity:.7;margin-top:6px}
+.steuerung{display:flex;flex-direction:column;gap:12px}
+.modus,.wahl{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:16px}
+.wahl select{font:inherit;padding:4px 6px;border:1.5px solid var(--rand);border-radius:8px;background:#fff}
+.wahl option:disabled{color:#aaa}
+.sprechknopf{min-height:84px;border:0;border-radius:999px;font:700 24px inherit;font-family:inherit;color:#fff;
+  background:var(--knopf);box-shadow:0 6px 0 #7d4c12;cursor:pointer;touch-action:manipulation}
+.sprechknopf.nimmt{background:#b3261e;box-shadow:0 6px 0 #7a1712;animation:puls 1.2s infinite}
+.sprechknopf:disabled{opacity:.55;cursor:default;animation:none}
+@keyframes puls{50%{transform:scale(1.02)}}
+.status{min-height:1.4em;font-size:17px;color:var(--braun)}.status.fehler{color:#b3261e}
+.zeiten{font:13px ui-monospace,Consolas,monospace;opacity:.85}
+.untertitel{min-height:120px;max-height:40vh;overflow-y:auto;background:#fff;border:1.5px solid var(--rand);border-radius:12px;
+  padding:10px 14px;font-size:20px;line-height:1.45}
+.untertitel p{margin:0 0 8px}.untertitel .wer{font-weight:700;font-size:14px;opacity:.7;margin-right:6px}
+.unten{display:flex;gap:14px;align-items:center;font-size:14px}
+.unten button{font:inherit;padding:6px 12px;border:1.5px solid var(--rand);border-radius:8px;background:#fff;cursor:pointer}

@@ -1,1 +1,44 @@
-<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>Ipi live</title></head><body>Ipi live</body></html>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ipi live – Sprach-Demonstrator</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='ipi/ipi_demo.css', v=v) }}">
+</head>
+<body>
+<header class="kopf">
+  <h1>🎙️ Ipi live</h1>
+  <span class="hinweis">Sprach-Demonstrator · nur Lehrkraft · Bitte keine echten Namen nennen.</span>
+  <a href="{{ url_for('lehrer_dashboard') }}">← Dashboard</a>
+</header>
+<main class="buehne">
+  <div class="figur">
+    <canvas id="ipi" role="img" aria-label="Ipi, ein Arbeiter auf der Pyramiden-Baustelle"></canvas>
+    <div class="ki-hinweis">KI-Illustration · Antworten und Stimme kommen von einer KI</div>
+  </div>
+  <section class="steuerung">
+    <div class="modus" role="radiogroup" aria-label="Modus">
+      <label><input type="radio" name="modus" value="kette" checked> Kette</label>
+      <label><input type="radio" name="modus" value="echtzeit"> Echtzeit (OpenAI)</label>
+    </div>
+    <div class="wahl" id="wahl-kette">
+      <label>Erkennung <select id="stt"><option value="openai">OpenAI</option><option value="lokal">Lokal (Whisper)</option></select></label>
+      <label>Stimme <select id="tts"><option value="openai">OpenAI</option><option value="elevenlabs">ElevenLabs</option><option value="lokal">Lokal (XTTS)</option></select></label>
+    </div>
+    <div class="wahl">
+      <label>OpenAI-Stimme <select id="stimme"><option>ash</option><option>cedar</option><option>ballad</option><option>echo</option><option>verse</option></select></label>
+    </div>
+    <button id="sprechen" class="sprechknopf" type="button">🎤 Antippen und fragen</button>
+    <div id="status" class="status" aria-live="polite">Lädt …</div>
+    <div id="zeiten" class="zeiten"></div>
+    <div id="untertitel" class="untertitel" aria-live="polite"></div>
+    <div class="unten"><button id="neu" type="button">Neues Gespräch</button><span id="rest"></span></div>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='vendor/socket.io-4.7.5.min.js') }}"></script>
+<script src="{{ url_for('static', filename='ipi/ipi.js', v=v) }}"></script>
+<script>window.IPI_BASIS = {{ url_for('static', filename='ipi/')|tojson }};</script>
+<script src="{{ url_for('static', filename='ipi/ipi_demo.js', v=v) }}"></script>
+</body>
+</html>
