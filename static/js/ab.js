@@ -326,12 +326,13 @@
     b.box.classList.toggle('frei', frei);
     var denkt = !!kiDenkt[nr];
     var meldung = '';
-    if (frei && !KI_DATEN.verfuegbar) { meldung = MODUS === 'schueler' ? 'Die KI ist gerade nicht verfügbar. Melde Dich bei Deiner Lehrkraft.' : 'Die KI ist ausgeschaltet oder nicht eingerichtet.'; }
+    if (b.eigen && !KI_DATEN.verfuegbar) { meldung = 'KI aus – die Klasse nutzt die Fragekarten.'; }
+    else if (frei && !KI_DATEN.verfuegbar) { meldung = MODUS === 'schueler' ? 'Die KI ist gerade nicht verfügbar. Melde Dich bei Deiner Lehrkraft.' : 'Die KI ist ausgeschaltet oder nicht eingerichtet.'; }
     else if (b.fehler) { meldung = b.fehler; }
     else if (denkt) { meldung = '🤖 denkt nach …'; }
     else if (!frei && hatVerlauf) { meldung = 'Die KI-Hilfe ist für diese Aufgabe beendet.'; }
     b.status.textContent = meldung;
-    b.status.classList.toggle('fehler', !!b.fehler || (frei && !KI_DATEN.verfuegbar));
+    b.status.classList.toggle('fehler', !!b.fehler || (frei && !b.eigen && !KI_DATEN.verfuegbar));
     if (b.form) {
       b.form.hidden = !(frei && KI_DATEN.verfuegbar);
       b.knopf.disabled = denkt;

@@ -6,9 +6,10 @@
  *   figur.sprichAudio(audioNode)          Mund folgt der Lautstärke (für den Sprach-Demonstrator)
  *   figur.stumm()                          beendet Sprechen sofort
  *   figur.spricht()                        true, solange Text- oder Audio-Sprechen läuft
- * ebenen.json: {breite, hoehe, mund:{x,y,w,h}, augen:{x,y,w,h},
+ * ebenen.json: {breite, hoehe, mund:{x,y,w,h}, augen:{x,y,w,h}, ausschnitte: true,
  *               bilder:{basis, mund1, mund2, mund3, augen_zu, seite}}
- *   Varianten unterscheiden sich vom Grundbild NUR in ihrem Rechteck -> es wird nur das Rechteck darübergelegt.
+ *   ausschnitte: Varianten sind RGBA-Ausschnitte ihres Rechtecks mit weichem Alpha-Rand und werden an (x,y) gezeichnet.
+ *   Ohne ausschnitte: Varianten sind ganze Bilder, die sich nur im Rechteck unterscheiden; gezeichnet wird das Rechteck.
  *   Fehlen mund1–3, öffnet eine Notlösung den Mund per Verzerrung des Grundbilds.
  */
 (function (root) {
@@ -51,9 +52,12 @@
   function erzeuge(canvas, basisUrl) {
     return fetch(basisUrl + 'ebenen.json').then(function (r) { return r.json(); }).then(function (cfg) {
       var namen = Object.keys(cfg.bilder);
-      return Promise.all(namen.map(function (n) { return ladeBild(basisUrl + cfg.bilder[n]); })).then(function (liste) {
+      return Promise.all(namen.map(function (n) {                   // fehlt eine Variante (WLAN-Aussetzer),
+        var p = ladeBild(basisUrl + cfg.bilder[n]);                 // läuft Ipi ohne sie weiter – nur das
+        return n === 'basis' ? p : p.catch(function () { return null; });   // Grundbild ist Pflicht
+      })).then(function (liste) {
         var bilder = {};
-        namen.forEach(function (n, i) { bilder[n] = liste[i]; });
+        namen.forEach(function (n, i) { if (liste[i]) { bilder[n] = liste[i]; } });
         return new Figur(canvas, cfg, bilder);
       });
     });
@@ -76,7 +80,6 @@
   }
 
   Figur.prototype.zeichne = function (t) {
-    if (!this.sichtbar) { return; }
     if (this.plan) {
       var dt = t - this.planStart, summe = 0, ziel = 0, fertig = true;
       for (var k = 0; k < this.plan.length; k++) {
@@ -100,6 +103,7 @@
     }
     this.seite += ((this.z === 'denkt' ? 1 : 0) - this.seite) * 0.08;
     this.lehnen += ((this.z === 'hoert' ? 1 : 0) - this.lehnen) * 0.06;
+    if (!this.sichtbar) { return; }            // Zustand läuft weiter (Sprechplan endet), gezeichnet wird nur sichtbar
 
     var W = this.cfg.breite, H = this.cfg.hoehe, ctx = this.ctx;
     var atmen = 1 + 0.006 * Math.sin(t / 4000 * 2 * Math.PI);
@@ -117,7 +121,8 @@
   Figur.prototype.ausschnitt = function (bild, r, alpha) {
     var ctx = this.ctx;
     ctx.globalAlpha = alpha;
-    ctx.drawImage(bild, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    if (this.cfg.ausschnitte) { ctx.drawImage(bild, r.x, r.y, r.w, r.h); }      // RGBA-Ausschnitt mit weichem Rand
+    else { ctx.drawImage(bild, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h); }       // ganzes Bild, nur Rechteck
     ctx.globalAlpha = 1;
   };
 

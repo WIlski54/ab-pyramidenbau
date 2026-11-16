@@ -3,6 +3,7 @@
   border:2px solid #d9bf8c;border-radius:14px;background:#fbf6ea}
 @media (max-width:640px){.ipi-buehne{grid-template-columns:1fr}.ipi-bild{max-width:240px;margin:0 auto}}
 .ipi-buehne [hidden]{display:none!important}
+.ipi-buehne:empty{display:none}                 /* Lehrer-/Beameransicht: Bühne wird nur für Schüler gebaut */
 .ipi-bild canvas{display:block;width:100%;height:auto;border-radius:10px;background:#e9dcc0}
 .ipi-bild.ohne-bild canvas{aspect-ratio:640/788}
 .ipi-ki-hinweis{font-size:11.5px;opacity:.7;margin-top:4px;line-height:1.3}
@@ -13,15 +14,16 @@
 .ipi-msg.antwort{align-self:flex-start;background:#fff;border:1.5px solid #e0d2b4}
 .ipi-wer{display:block;font-size:12px;font-weight:700;opacity:.7}
 .ipi-vorlesen{margin-top:5px;border:1px solid #d9bf8c;background:#f7ecd6;color:#7a5216;border-radius:8px;
-  padding:3px 9px;font-family:inherit;font-size:12.5px;cursor:pointer}
+  min-height:36px;padding:4px 12px;font-family:inherit;font-size:14px;cursor:pointer}
 .ipi-status{font-size:13.5px;min-height:1.2em;color:#7a5216}
 .ipi-status.fehler{color:#b3261e}
 .ipi-form{display:flex;gap:8px}
-.ipi-form textarea{flex:1;font-family:inherit;font-size:15.5px;padding:7px 9px;border:1.5px solid #d9bf8c;
+.ipi-form textarea{flex:1;font-family:inherit;font-size:16px;              /* 16 px: kein Zoom beim Antippen (iOS) */padding:7px 9px;border:1.5px solid #d9bf8c;
   border-radius:10px;resize:vertical}
 .ipi-form button{border:0;border-radius:10px;padding:0 16px;font-family:inherit;font-weight:700;font-size:15px;
   color:#fff;background:#a8691d;cursor:pointer}
 .ipi-form button:disabled{opacity:.5;cursor:default}
 .ipi-karten{display:flex;flex-wrap:wrap;gap:6px}
-.ipi-karte{border:1.5px solid #d9bf8c;background:#fff;border-radius:999px;padding:5px 11px;font-family:inherit;
-  font-size:14px;cursor:pointer;color:#5a3b17}
+.ipi-karte{min-height:44px;border:1.5px solid #d9bf8c;background:#fff;border-radius:999px;padding:6px 14px;
+  font-family:inherit;font-size:15px;cursor:pointer;color:#5a3b17}
+.ipi-karte:disabled{opacity:.45;cursor:default}

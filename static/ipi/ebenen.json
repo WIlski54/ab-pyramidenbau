@@ -2,10 +2,10 @@
  "breite": 640,
  "hoehe": 788,
  "mund": {
-  "x": 231,
-  "y": 310,
-  "w": 192,
-  "h": 172
+  "x": 219,
+  "y": 304,
+  "w": 215,
+  "h": 246
  },
  "augen": {
   "x": 202,
@@ -13,6 +13,7 @@
   "w": 243,
   "h": 91
  },
+ "ausschnitte": true,
  "bilder": {
   "basis": "ipi_basis.webp",
   "mund1": "ipi_mund1.webp",

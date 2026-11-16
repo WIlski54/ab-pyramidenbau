@@ -6,9 +6,9 @@
                                                         zeichnet die Rechtecke ein -> ROH/rahmen.png (Kontrolle)
   python tools/ipi_bilder.py varianten <basis.png> --mund X,Y,W,H --augen X,Y,W,H
                                                         LivePortrait-Ausdrücke -> ROH/lp_basis.png + lp_mund1..3, lp_augen_zu, lp_seite
-                                                        (jede Variante weich in lp_basis eingeblendet, außerhalb ihres Rechtecks pixelgleich)
+                                                        (Vorschau weich in lp_basis eingeblendet; rohe Ausgaben als lp_<name>_roh.png)
   python tools/ipi_bilder.py export basis=<datei> [mund1=<datei> mund2=… mund3=… augen_zu=… seite=…]
-                                                        -> static/ipi/ipi_<name>.webp + static/ipi/ebenen.json
+                                                        -> static/ipi/ipi_basis.webp, Varianten als RGBA-Ausschnitt ipi_<name>.webp, ebenen.json
 Rechtecke in Pixeln des Originals (832×1024). Fehlen mund1–3 beim Export, nutzt ipi.js die Notlösung (Verzerrung).
 Flux-schnell-Inpainting wurde verworfen (graue Flecken, Mund öffnet nicht); LivePortrait braucht die ComfyUI-Erweiterung
 „ComfyUI-AdvancedLivePortrait“ (Knoten ExpressionEditor).
@@ -44,9 +44,9 @@ LP_NULL = dict(rotate_pitch=0, rotate_yaw=0, rotate_roll=0, blink=0, eyebrow=0, 
                aaa=0, eee=0, woo=0, smile=0, src_ratio=1, sample_ratio=1, crop_factor=2)
 VARIANTEN = {
     'basis': (None, {}),
-    'mund1': ('mund', {'aaa': 25}),
-    'mund2': ('mund', {'aaa': 50}),
-    'mund3': ('mund', {'aaa': 80}),
+    'mund1': ('mund', {'aaa': 35}),                     # ab ~80 senkt sich auch der Unterkiefer sichtbar
+    'mund2': ('mund', {'aaa': 70}),
+    'mund3': ('mund', {'aaa': 110}),                    # 120 wirkt bei den unteren Zähnen unnatürlich
     'augen_zu': ('augen', {'blink': -20}),
     'seite': ('augen', {'pupil_x': 15, 'pupil_y': 8}),
 }
@@ -170,33 +170,51 @@ def cmd_varianten(quelle, rects):
     grund = None
     for name, (teil, regler) in VARIANTEN.items():        # 'basis' kommt zuerst
         t = time.time()
-        pfad = ROH / f'lp_{name}.png'
-        pfad.write_bytes(ausfuehren(wf_ausdruck(bild, regler), '3'))
+        roh = ROH / f'lp_{name}_roh.png'                     # unveränderte LivePortrait-Ausgabe (für den Export)
+        roh.write_bytes(ausfuehren(wf_ausdruck(bild, regler), '3'))
+        b = Image.open(roh).convert('RGB')
+        if b.size != (BREITE, HOEHE):
+            sys.exit(f'{roh.name}: {b.size[0]}×{b.size[1]} statt {BREITE}×{HOEHE} – Quelle muss {BREITE}×{HOEHE} sein')
         if teil is None:
-            grund = Image.open(pfad).convert('RGB')
-        else:
-            Image.composite(Image.open(pfad).convert('RGB'), grund, masken[teil]).save(pfad)
+            grund = b
+            b.save(ROH / f'lp_{name}.png')
+        else:                                                # Vorschau: weich ins Grundbild eingeblendet
+            Image.composite(b, grund, masken[teil]).save(ROH / f'lp_{name}.png')
         print(f'lp_{name}.png  {time.time() - t:.1f}s', flush=True)
 
 
 def cmd_export(zuordnung):
+    """basis als ganzes Bild; Varianten als Ausschnitt ihres Rechtecks mit weicher Alpha-Maske (RGBA-WebP).
+    So blendet jede Variante weich ins Grundbild, egal wie die verlustbehaftete Kompression rundet."""
     regionen = json.loads((ROH / 'regionen.json').read_text(encoding='utf-8'))
     if 'basis' not in zuordnung:
         sys.exit('basis=<datei> fehlt')
     f = EXPORT_BREITE / BREITE
     hoehe = round(HOEHE * f)
-    ZIEL.mkdir(parents=True, exist_ok=True)
-    bilder = {}
-    for name, datei in zuordnung.items():
-        b = Image.open(ROH / datei).convert('RGB').resize((EXPORT_BREITE, hoehe), Image.LANCZOS)
-        b.save(ZIEL / f'ipi_{name}.webp', quality=84)
-        bilder[name] = f'ipi_{name}.webp'
 
     def skaliert(r):
         x, y, w, h = r
         return {'x': round(x * f), 'y': round(y * f), 'w': round(w * f), 'h': round(h * f)}
+    ZIEL.mkdir(parents=True, exist_ok=True)
+    for alt in ZIEL.glob('ipi_*.webp'):
+        alt.unlink()
+    bilder = {}
+    for name, datei in zuordnung.items():
+        quelle = ROH / datei
+        if name == 'basis':
+            Image.open(quelle).convert('RGB').resize((EXPORT_BREITE, hoehe), Image.LANCZOS) \
+                .save(ZIEL / 'ipi_basis.webp', quality=86)
+        else:
+            teil = VARIANTEN[name][0]
+            roh = quelle.with_name(quelle.stem + '_roh.png')
+            x, y, w, h = regionen[teil]
+            ziel = skaliert(regionen[teil])
+            stueck = Image.open(roh if roh.exists() else quelle).convert('RGB').crop((x, y, x + w, y + h))
+            stueck.putalpha(maske(regionen[teil]).crop((x, y, x + w, y + h)))
+            stueck.resize((ziel['w'], ziel['h']), Image.LANCZOS).save(ZIEL / f'ipi_{name}.webp', quality=88)
+        bilder[name] = f'ipi_{name}.webp'
     cfg = {'breite': EXPORT_BREITE, 'hoehe': hoehe, 'mund': skaliert(regionen['mund']),
-           'augen': skaliert(regionen['augen']), 'bilder': bilder}
+           'augen': skaliert(regionen['augen']), 'ausschnitte': True, 'bilder': bilder}
     (ZIEL / 'ebenen.json').write_text(json.dumps(cfg, indent=1), encoding='utf-8')
     print(json.dumps(cfg, indent=1))
 

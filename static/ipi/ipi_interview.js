@@ -32,6 +32,8 @@
     var verfuegbar = !!ki.verfuegbar;
     var socket = window.AB.socket();
     var figur = null, denkt = false;
+    var tippt = false;        // eine Antwort wird gerade Wort für Wort geschrieben -> keine neue Frage, keine Karte
+    var vorleser = null;      // aktuelle Vorlese-Äußerung (ältere Ereignisse dürfen den Mund nicht stoppen)
 
     var bild = el('div', 'ipi-bild');
     var canvas = el('canvas');
@@ -69,14 +71,21 @@
       return { blase: b, text: t };
     }
 
+    function vorlesenStoppen() {
+      vorleser = null;
+      if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); }
+    }
+
     function vorlesen(text) {
-      window.speechSynthesis.cancel();
+      if (tippt) { return; }
+      vorlesenStoppen();
       var u = new SpeechSynthesisUtterance(text);
       u.lang = 'de-DE'; u.rate = 0.95; u.pitch = 0.8;
       var stimme = window.speechSynthesis.getVoices().filter(function (v) { return /^de/i.test(v.lang); })[0];
       if (stimme) { u.voice = stimme; }
-      u.onstart = function () { if (figur) { figur.sprichText(text, 70); } };
-      u.onend = u.onerror = function () { if (figur) { figur.stumm(); } };
+      vorleser = u;
+      u.onstart = function () { if (figur && vorleser === u) { figur.sprichText(text, 70).then(zustandSetzen); } };
+      u.onend = u.onerror = function () { if (figur && vorleser === u) { vorleser = null; figur.stumm(); zustandSetzen(); } };
       window.speechSynthesis.speak(u);
     }
 
@@ -92,9 +101,18 @@
       var t = blase('ki', id);
       if (!neu) { t.text.textContent = text; vorleseKnopf(t.blase, text); runter(); return; }
       var woerter = text.split(/(\s+)/), i = 0;
-      if (figur) { figur.sprichText(text, MS_PRO_ZEICHEN); }
+      vorlesenStoppen();
+      tippt = true;
+      verlauf.setAttribute('aria-busy', 'true');              // Bildschirmleser: erst den fertigen Text ansagen
+      aktualisieren('');
+      if (figur) { figur.sprichText(text, MS_PRO_ZEICHEN).then(zustandSetzen); }
       (function weiter() {
-        if (i >= woerter.length) { vorleseKnopf(t.blase, text); runter(); return; }
+        if (i >= woerter.length) {
+          tippt = false;
+          verlauf.setAttribute('aria-busy', 'false');
+          vorleseKnopf(t.blase, text); runter(); aktualisieren('');
+          return;
+        }
         var w = woerter[i++];
         t.text.textContent += w;
         runter();
@@ -111,10 +129,15 @@
     function aktualisieren(fehler) {
       form.hidden = !verfuegbar;
       karten.hidden = verfuegbar;
-      knopf.disabled = denkt; ta.disabled = denkt;
+      knopf.disabled = ta.disabled = denkt || tippt;
+      karten.querySelectorAll('button').forEach(function (b) { b.disabled = tippt; });
       status.textContent = fehler || (denkt ? 'Ipi denkt nach …'
         : (verfuegbar ? '' : 'Ipi wird gerade nicht von der KI gespielt – stelle ihm eine Frage von den Karten.'));
       status.classList.toggle('fehler', !!fehler);
+      zustandSetzen();
+    }
+
+    function zustandSetzen() {                                  // Haltung, sobald Ipi nicht (mehr) spricht
       if (figur && !figur.spricht()) {
         figur.zustand(denkt ? 'denkt' : (document.activeElement === ta ? 'hoert' : 'wartet'));
       }
@@ -122,10 +145,11 @@
 
     function fragen() {
       var text = ta.value.trim();
-      if (!text || denkt) { return; }
+      if (!text || denkt || tippt) { return; }
       socket.emit('ki_frage', { aufgabe: nr, text: text }, function (res) {
-        if (res && res.ok) { ta.value = ''; aktualisieren(''); }
-        else { aktualisieren(FEHLER[res && res.fehler] || 'Das hat gerade nicht geklappt.'); }
+        if (res && res.ok) { ta.value = ''; aktualisieren(''); return; }
+        if (res && res.fehler === 'ki_aus') { verfuegbar = false; }      // Rundruf verpasst: gleich auf Karten wechseln
+        aktualisieren(FEHLER[res && res.fehler] || 'Das hat gerade nicht geklappt.');
       });
     }
     form.addEventListener('submit', function (ev) { ev.preventDefault(); fragen(); });
@@ -140,7 +164,7 @@
         var b = el('button', 'ipi-karte', k.frage);
         b.type = 'button';
         b.addEventListener('click', function () {
-          if (figur && figur.spricht()) { return; }
+          if (tippt) { return; }
           blase('user').text.textContent = k.frage;
           antwortZeigen(k.antwort, null, true);
         });
@@ -152,15 +176,14 @@
     socket.on('ki_nachricht', function (d) { if (String(d.aufgabe) === nr) { nachricht(d, true); } });
     socket.on('ki_denkt', function (d) { if (String(d.aufgabe) === nr) { denkt = !!d.aktiv; aktualisieren(''); } });
     socket.on('ki_fehler', function (d) {
-      if (String(d.aufgabe) === nr) { denkt = false; aktualisieren('Ipi hat dich gerade nicht verstanden. Frag gleich nochmal.'); }
+      if (String(d.aufgabe) === nr) { denkt = false; aktualisieren('Ipi konnte gerade nicht antworten. Frag gleich nochmal.'); }
     });
     socket.on('ki_verfuegbar', function (d) { verfuegbar = !!d.verfuegbar; aktualisieren(''); });
-    var erster = !socket.connected;
-    socket.on('connect', function () {                       // iPad war eingeschlafen: verpasste Antworten holen
-      if (erster) { erster = false; return; }
-      socket.emit('annotationen_laden', {}, function (res) {
-        if (!res || !res.ok) { return; }
+    socket.on('connect', function () {          // bei jedem (Neu-)Verbinden Stand holen: iPad war eingeschlafen,
+      socket.emit('annotationen_laden', {}, function (res) {    // Antwort kam vor dem Raum-Beitritt …
+        if (!res || !res.ok) { return; }                         // doppelte Nachrichten fängt die id ab
         verfuegbar = !!res.ki_verfuegbar;
+        denkt = false;                                           // „denkt nicht mehr“ kann beim Schlafen verloren gehen
         ((res.ki || {})[nr] || []).forEach(function (m) { nachricht(m, false); });
         aktualisieren('');
       });
