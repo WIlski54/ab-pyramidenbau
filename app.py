@@ -1331,6 +1331,11 @@ tafel_server.KARTEN_GROESSE = {**tafel_server.KARTEN_GROESSE, 'aufgabe': (700, 4
 tafel_server.FREIE_PLAETZE = ((30, 90), (780, 90), (30, 560), (780, 560))
 
 
+# „Ipi live“: Sprach-Demonstrator für die Lehrkraft (ipi_demo.py, sprache.py)
+import ipi_demo  # noqa: E402
+ipi_demo.einbinden(app, socketio, lehrer_required, lambda: KI, ki_verfuegbar, ki_aufruf)
+
+
 if __name__ == '__main__':
     socketio.run(app, debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', 5000)),
                  allow_unsafe_werkzeug=True)
