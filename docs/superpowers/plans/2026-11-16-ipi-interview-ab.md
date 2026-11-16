@@ -320,6 +320,145 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
+### Task 2b: OpenAI als dritter KI-Anbieter (Nachtrag 16.11.2026)
+
+Stephan hat nur einen OpenAI-Schlüssel. Die KI-Leitung kann bisher `anthropic` und `gemini`. OpenAI kommt als dritter Anbieter dazu (Chat Completions, Standardmodell `gpt-4.1-mini`, per `KI_MODEL` änderbar). Das Dashboard baut seine Auswahl aus `KI_ANBIETER` auf und braucht keine Änderung. In der `.env` steht `KI_PROVIDER=openai`.
+
+**Files:**
+- Modify: `app.py` (`KI_ANBIETER`, `ki_aufruf`)
+- Modify: `tools/ipi_test.py` (Funktion `frage`, `main`)
+- Test: `tests/test_ki_openai.py`
+
+- [ ] **Step 1: Failing Test** – `tests/test_ki_openai.py`
+
+```python
+import io
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault('LEHRER_PASSWORD', 'test')
+os.environ['ASYNC_MODE'] = 'threading'
+import app as A  # noqa: E402
+
+
+class FalscheAntwort(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_openai_steht_in_der_anbieterliste():
+    assert A.KI_ANBIETER['openai']['modell'] == 'gpt-4.1-mini'
+
+
+def test_ki_aufruf_openai(monkeypatch):
+    gesendet = {}
+
+    def falsches_urlopen(req, timeout=None):
+        gesendet['url'] = req.full_url
+        gesendet['kopf'] = dict(req.header_items())
+        gesendet['body'] = json.loads(req.data.decode())
+        return FalscheAntwort(json.dumps({'choices': [{'message': {'content': ' Ich bin Ipi. '}}]}).encode())
+    monkeypatch.setattr(A.urllib.request, 'urlopen', falsches_urlopen)
+    text = A.ki_aufruf('SYSTEM', [{'rolle': 'user', 'text': 'Wer bist du?'}, {'rolle': 'ki', 'text': 'Ipi.'},
+                                  {'rolle': 'user', 'text': 'Und?'}],
+                       anbieter='openai', modell='gpt-4.1-mini', key='sk-test-123456')
+    assert text == 'Ich bin Ipi.'
+    assert gesendet['url'] == 'https://api.openai.com/v1/chat/completions'
+    assert gesendet['kopf']['Authorization'] == 'Bearer sk-test-123456'
+    b = gesendet['body']
+    assert b['model'] == 'gpt-4.1-mini' and b['max_completion_tokens'] == A.KI_MAX_TOKENS
+    assert [m['role'] for m in b['messages']] == ['system', 'user', 'assistant', 'user']
+    assert b['messages'][0]['content'] == 'SYSTEM'
+```
+
+- [ ] **Step 2: Test laufen lassen, muss fehlschlagen** – `python -m pytest tests/test_ki_openai.py -q` → FAIL (`KeyError: 'openai'`)
+
+- [ ] **Step 3: `app.py` ändern**
+
+(a) In `KI_ANBIETER` nach dem Eintrag `'gemini': {…},` ergänzen:
+
+```python
+    'openai': {'name': 'OpenAI (ChatGPT)', 'modell': 'gpt-4.1-mini',
+               'url': 'https://api.openai.com/v1/chat/completions'},
+```
+
+(b) In `ki_aufruf` den Block
+```python
+    else:
+        kopf = {'x-goog-api-key': key, 'content-type': 'application/json'}
+```
+ersetzen durch
+```python
+    elif anbieter == 'openai':
+        kopf = {'Authorization': f'Bearer {key}', 'content-type': 'application/json'}
+        body = {'model': modell, 'max_completion_tokens': KI_MAX_TOKENS,
+                'messages': [{'role': 'system', 'content': system}] +
+                            [{'role': 'user' if n['rolle'] == 'user' else 'assistant', 'content': n['text']}
+                             for n in nachrichten]}
+    else:
+        kopf = {'x-goog-api-key': key, 'content-type': 'application/json'}
+```
+
+(c) Beim Auslesen der Antwort
+```python
+        if anbieter == 'anthropic':
+            text = ''.join(b.get('text', '') for b in antwort['content'] if b.get('type') == 'text')
+        else:
+```
+ersetzen durch
+```python
+        if anbieter == 'anthropic':
+            text = ''.join(b.get('text', '') for b in antwort['content'] if b.get('type') == 'text')
+        elif anbieter == 'openai':
+            text = antwort['choices'][0]['message'].get('content') or ''
+        else:
+```
+
+- [ ] **Step 4: `tools/ipi_test.py` – Anbieter wählbar** (`KI_PROVIDER` = `anthropic` | `openai`)
+
+`frage` ersetzen durch:
+
+```python
+def frage(system, text, key, modell, anbieter):
+    if anbieter == 'openai':
+        url = 'https://api.openai.com/v1/chat/completions'
+        kopf = {'Authorization': f'Bearer {key}', 'content-type': 'application/json'}
+        body = {'model': modell, 'max_completion_tokens': 400,
+                'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]}
+    else:
+        url = 'https://api.anthropic.com/v1/messages'
+        kopf = {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}
+        body = {'model': modell, 'max_tokens': 400, 'system': system, 'messages': [{'role': 'user', 'content': text}]}
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=kopf)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        antwort = json.loads(r.read().decode('utf-8'))
+    if anbieter == 'openai':
+        return (antwort['choices'][0]['message'].get('content') or '').strip()
+    return ''.join(b.get('text', '') for b in antwort['content'] if b.get('type') == 'text').strip()
+```
+
+In `main` die Zeile `modell = os.environ.get('KI_MODEL') or 'claude-haiku-5-5'` ersetzen durch
+
+```python
+    anbieter = 'openai' if os.environ.get('KI_PROVIDER') == 'openai' else 'anthropic'
+    modell = os.environ.get('KI_MODEL') or ('gpt-4.1-mini' if anbieter == 'openai' else 'claude-haiku-5-5')
+```
+
+den Aufruf `a = frage(system, f, key, modell)` durch `a = frage(system, f, key, modell, anbieter)` und im Docstring `Modell: KI_MODEL oder claude-haiku-5-5.` durch `Anbieter: KI_PROVIDER (anthropic | openai). Modell: KI_MODEL oder claude-haiku-5-5 / gpt-4.1-mini.`
+
+- [ ] **Step 5: Tests** – `python -m pytest tests -q` → `7 passed`; `rm -rf data`
+
+- [ ] **Step 6: Commit** – `git add app.py tools/ipi_test.py tests/test_ki_openai.py` und `git commit -m "KI-Leitung: OpenAI als dritter Anbieter (gpt-4.1-mini)"`
+
+Hinweis für Task 3: Danach zeigt `python -m pytest tests -q` dort `10 passed` statt `8 passed`.
+
+---
+
 ### Task 3: Server – Ipi-Prompt für Aufgabe 6, ohne Freigabe
 
 **Files:**
