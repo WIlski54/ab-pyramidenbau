@@ -1,0 +1,274 @@
+{#
+  INHALT DES ARBEITSBLATTS
+  ------------------------
+  Nur diese Datei (und AB_META in app.py) ändern, um ein neues AB zu erstellen.
+
+  Regeln:
+  - Jede Aufgabe ist ein <section class="aufgabe" data-aufgabe="N"> (N = 1, 2, 3 ...).
+  - Eingabefelder bekommen ihre IDs automatisch (Reihenfolge innerhalb der Aufgabe).
+    Daher innerhalb einer Aufgabe die Reihenfolge der Felder nicht mehr ändern,
+    sobald Schüler:innen damit arbeiten.
+  - Text:        <input class="eingabe" type="text">   (kurz: class="eingabe kurz")
+  - Ankreuzen:   <input type="checkbox">
+  - Freitext:    <textarea class="eingabe freitext"></textarea>
+  - Rand rechts mit "Möchte ich vorstellen" und "Ich brauche Hilfe": {{ rand() }}
+
+  Dieses AB ist um das 3D-Diorama static/diorama/pyramidenbau.html herum gebaut.
+  Das Diorama ist NICHT dauerhaft eingebettet: Der große Knopf „Verfolge den Pyramidenbau“ öffnet es
+  bildschirmfüllend (beim ersten Klick wird es geladen, beim Schließen schläft es: diorama.sleep(true)).
+  Knöpfe mit class="zeig" und data-station="…" öffnen es ebenso, gleich an der passenden Station
+  (Schlüssel wie im Diorama: nil, hafen, steinbruch, transport, rampe, spitze, pyramide, bauzeit,
+  verwaltung, personal, arbeiterstadt, versorgung, werkstatt). Alle Knöpfe sind <button>, also KEINE Eingabefelder.
+#}
+{% macro rand() %}
+<div class="rand">
+  <label class="vorstellen"><input type="checkbox" data-vorstellen><span>Möchte ich vorstellen<span class="status"></span></span></label>
+  <label class="hilfe"><input type="checkbox" data-hilfe><span>🙋 Ich brauche Hilfe<span class="status"></span></span></label>
+</div>
+{% endmacro %}
+
+<style>
+  /* ---- Startkarte mit dem großen Knopf ---- */
+  .pyr-start{position:relative;overflow:hidden;margin:6px 0 20px;border-radius:16px;padding:22px 22px 20px;
+    background:linear-gradient(180deg,#bfe0f2 0%,#f6e3b8 58%,#e4c27d 100%);border:2px solid #d9bf8c;
+    box-shadow:0 6px 18px rgba(90,60,20,.16)}
+  .pyr-start svg.deko{position:absolute;right:-10px;bottom:-4px;width:300px;height:auto;opacity:.95;pointer-events:none}
+  .pyr-start .text{position:relative;max-width:470px}
+  .pyr-start h3{margin:0 0 6px;font-size:21px;color:#5a3b17}
+  .pyr-start p{margin:0 0 16px;font-size:15.5px;line-height:1.45;color:#5a3b17}
+  .pyr-los{position:relative;display:inline-flex;align-items:center;gap:12px;border:0;cursor:pointer;
+    padding:15px 26px 15px 18px;border-radius:999px;font-family:inherit;font-weight:700;font-size:20px;line-height:1.1;color:#fff;letter-spacing:.2px;
+    background:linear-gradient(180deg,#d29a3e,#a8691d);box-shadow:0 5px 0 #7d4c12,0 10px 20px rgba(90,55,10,.35);
+    transition:transform .12s, box-shadow .12s}
+  .pyr-los:hover{transform:translateY(-2px);box-shadow:0 7px 0 #7d4c12,0 14px 24px rgba(90,55,10,.38)}
+  .pyr-los:active{transform:translateY(4px);box-shadow:0 1px 0 #7d4c12,0 4px 10px rgba(90,55,10,.3)}
+  .pyr-los .kreis{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;
+    background:rgba(255,255,255,.22);font-size:20px}
+  .pyr-los::after{content:"";position:absolute;inset:-4px;border-radius:inherit;border:3px solid #e9b75c;
+    opacity:0;animation:pyr-puls 2.4s ease-out infinite}
+  @keyframes pyr-puls{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
+  @media (prefers-reduced-motion:reduce){.pyr-los::after{animation:none}}
+  @media (max-width:640px){.pyr-start svg.deko{width:190px;opacity:.5}.pyr-los{font-size:17px}}
+
+  /* ---- Diorama im Vollbild ---- */
+  .pyr-voll{position:fixed;inset:0;z-index:1000;display:none;flex-direction:column;background:#1e1a14}
+  .pyr-voll.offen{display:flex}
+  .pyr-voll-kopf{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:7px 10px 7px 14px;background:#f7ecd6;color:#5a3b17;font-size:14px;border-bottom:2px solid #d9bf8c}
+  .pyr-zurueck{border:0;cursor:pointer;border-radius:999px;padding:9px 18px;font-family:inherit;font-weight:700;font-size:15.5px;color:#fff;
+    background:#a8691d;box-shadow:0 3px 0 #7d4c12}
+  .pyr-zurueck:active{transform:translateY(2px);box-shadow:0 1px 0 #7d4c12}
+  .pyr-voll iframe{flex:1;width:100%;border:0;display:block;background:#f3f1ec}
+  body.pyr-offen{overflow:hidden}
+
+  .zeig{border-radius:9px;padding:5px 10px;font-family:inherit;font-weight:600;font-size:13.5px;cursor:pointer;
+    margin:2px 6px 8px 0;background:#f7ecd6;color:#7a5216;border:1.5px solid #d9bf8c}
+  .wortbank{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+  .wortbank span{background:#f6f0e4;border:1px solid #e0d2b4;border-radius:7px;padding:2px 9px;font-size:15px}
+</style>
+
+<!-- ===== Startkarte (keine Aufgabe, keine Eingabefelder) ===== -->
+<div class="pyr-start">
+  <svg class="deko" viewBox="0 0 300 150" aria-hidden="true">
+    <circle cx="238" cy="34" r="17" fill="#f7c95a"/>
+    <polygon points="40,150 140,46 240,150" fill="#d8ad62"/>
+    <polygon points="140,46 240,150 170,150" fill="#b88a43"/>
+    <polygon points="196,150 252,94 300,150" fill="#cfa25a"/>
+    <polygon points="252,94 300,150 268,150" fill="#ad7f3c"/>
+    <g stroke="#a7783a" stroke-width="1.2" opacity=".55">
+      <line x1="110" y1="77" x2="170" y2="77"/><line x1="90" y1="98" x2="190" y2="98"/>
+      <line x1="70" y1="119" x2="210" y2="119"/><line x1="52" y1="138" x2="228" y2="138"/>
+    </g>
+  </svg>
+  <div class="text">
+    <h3>Eine Baustelle vor 4.600 Jahren</h3>
+    <p>Im 3D-Modell wächst die Cheops-Pyramide Jahr für Jahr. Tippe auf Schiffe, Steinbruch, Rampe oder Arbeiter
+       und finde heraus, wie die Ägypter das geschafft haben.</p>
+    <button type="button" class="pyr-los" data-pyr="auf">
+      <span class="kreis">🔺</span> Verfolge den Pyramidenbau
+    </button>
+  </div>
+</div>
+
+<div class="pyr-voll" id="pyr-voll" role="dialog" aria-label="3D-Diorama Pyramidenbau">
+  <div class="pyr-voll-kopf">
+    <span>📝 Deine Antworten trägst du im <strong>Arbeitsblatt</strong> ein – du kannst jederzeit hin- und herwechseln.</span>
+    <button type="button" class="pyr-zurueck" data-pyr="zu">✕ Zurück zum Arbeitsblatt</button>
+  </div>
+  <iframe id="diorama" data-src="{{ url_for('static', filename='diorama/pyramidenbau.html') }}?jahr=1"
+          title="3D-Diorama Pyramidenbau" allowfullscreen></iframe>
+</div>
+
+<!-- ===== Aufgabe 1 ===== -->
+<section class="aufgabe" data-aufgabe="1">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">1</span> Die Baustelle entdecken</h2>
+    <p><strong>Erkunde</strong> das Diorama. Tippe auf die Bereiche, die in der Tabelle beschrieben sind.
+       <strong>Notiere</strong> jeweils den Namen des Bereichs aus der Infobox.</p>
+    <table class="ab">
+      <tr><th>Das siehst du im Diorama</th><th>Bereich</th></tr>
+      <tr><td>Lastkähne bringen Steinblöcke über den großen Fluss.</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Steinmetze lösen Blöcke mit Meißeln aus dem Fels.</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Mannschaften ziehen Blöcke auf Holzschlitten.</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Ein schräger Weg aus Lehmziegeln wächst mit der Pyramide.</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Hinter einer hohen Mauer stehen lange Schlafhallen.</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Aus den Öfen steigt Rauch, hier wird Brot gebacken.</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Hier werden Meißel geschärft und Seile gedreht.</td><td><input class="eingabe" type="text"></td></tr>
+    </table>
+  </div>
+  {{ rand() }}
+</section>
+
+<!-- ===== Aufgabe 2 ===== -->
+<section class="aufgabe" data-aufgabe="2">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">2</span> Steckbrief der Cheops-Pyramide</h2>
+    <p><strong>Ergänze</strong> den Steckbrief. Die Angaben findest du in den Infoboxen zur Pyramide, zur Bauzeit,
+       zum Transport und zu den Baumeistern.</p>
+    <button type="button" class="zeig" data-station="pyramide">🔍 Pyramide zeigen</button>
+    <button type="button" class="zeig" data-station="bauzeit">🔍 Bauzeit zeigen</button>
+    <table class="ab">
+      <tr><th>Frage</th><th>Antwort</th></tr>
+      <tr><td>Für welchen König wurde die Pyramide gebaut?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wann regierte er ungefähr?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wie hoch war die Pyramide ursprünglich?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wie lang ist eine Seite?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wie viele Steinblöcke wurden verbaut?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wie schwer waren die meisten Blöcke?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wie lange dauerte der Bau?</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>Wer gilt als Baumeister?</td><td><input class="eingabe" type="text"></td></tr>
+    </table>
+  </div>
+  {{ rand() }}
+</section>
+
+<!-- ===== Aufgabe 3 ===== -->
+<section class="aufgabe" data-aufgabe="3">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">3</span> Die Reise eines Steinblocks</h2>
+    <p><strong>Verfolge</strong> den leuchtenden Block im Diorama („🧱 Block-Reise“) und
+       <strong>vervollständige</strong> den Text mit den Wörtern aus dem Kasten. Zwei Wörter bleiben übrig.</p>
+    <button type="button" class="zeig" data-station="steinbruch">🔍 Beim Steinbruch anfangen</button>
+    <div class="wortbank"><span>Steinbruch</span><span>Kupfer</span><span>Schiffe</span><span>Nil</span>
+      <span>Schlitten</span><span>Wasser</span><span>Rampe</span><span>Hebeln</span>
+      <span>Rädern</span><span>Eisen</span></div>
+    <p style="line-height:2.3">
+      Die meisten Blöcke kommen aus einem <input class="eingabe luecke" type="text"> direkt neben der Pyramide.
+      Steinmetze lösen sie mit Meißeln aus <input class="eingabe luecke" type="text"> aus dem Fels.
+      Den weißen Kalkstein für die Verkleidung bringen <input class="eingabe luecke" type="text"> über den
+      <input class="eingabe luecke" type="text"> bis zum Hafen. Dort wird der Block auf einen hölzernen
+      <input class="eingabe luecke" type="text"> geladen. Ein Arbeiter gießt
+      <input class="eingabe luecke" type="text"> auf den Sand, damit der Schlitten leichter gleitet.
+      Über eine <input class="eingabe luecke" type="text"> aus Lehmziegeln und Schutt geht es nach oben.
+      Dort schieben Arbeiter den Block mit <input class="eingabe luecke" type="text"> an seinen Platz.
+    </p>
+  </div>
+  {{ rand() }}
+</section>
+
+<!-- ===== Aufgabe 4 ===== -->
+<section class="aufgabe" data-aufgabe="4">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">4</span> Viele Berufe auf einer Baustelle</h2>
+    <p>Ein so großes Bauwerk schafft niemand allein. <strong>Ordne</strong> jeder Tätigkeit den passenden Beruf zu.
+       Nutze die Wörter aus dem Kasten.</p>
+    <button type="button" class="zeig" data-station="verwaltung">🔍 Baumeister und Schreiber zeigen</button>
+    <div class="wortbank"><span>Baumeister</span><span>Schreiber</span><span>Steinmetz</span>
+      <span>Bäcker</span><span>Kupferschmied</span><span>Wasserträger</span></div>
+    <table class="ab">
+      <tr><th>Tätigkeit</th><th>Beruf</th></tr>
+      <tr><td>entwirft den Plan für das ganze Bauwerk</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>notiert Lieferungen und Vorräte auf Papyrus</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>schlägt Blöcke aus dem Kalkstein</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>gießt Wasser vor den Schlitten</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>schärft die Meißel und gießt neue</td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td>backt Brot für die Arbeiter</td><td><input class="eingabe" type="text"></td></tr>
+    </table>
+  </div>
+  {{ rand() }}
+</section>
+
+<!-- ===== Aufgabe 5 ===== -->
+<section class="aufgabe" data-aufgabe="5">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">5</span> Wer baute die Pyramide – richtig oder falsch?</h2>
+    <p><strong>Kreuze an</strong>, ob die Aussage richtig oder falsch ist. Die Antworten findest du in den Infoboxen
+       zu den Arbeitern, zur Versorgung, zum Transport und zur Rampe.</p>
+    <button type="button" class="zeig" data-station="personal">🔍 Arbeiter zeigen</button>
+    <table class="ab">
+      <tr><th>Aussage</th><th>richtig</th><th>falsch</th></tr>
+      <tr><td>Die Pyramide wurde von Sklaven gebaut.</td><td class="mitte"><input type="checkbox"></td><td class="mitte"><input type="checkbox"></td></tr>
+      <tr><td>Viele Bauern arbeiteten während der Nilflut auf der Baustelle.</td><td class="mitte"><input type="checkbox"></td><td class="mitte"><input type="checkbox"></td></tr>
+      <tr><td>Ein Teil des Lohns wurde in Brot und Bier bezahlt.</td><td class="mitte"><input type="checkbox"></td><td class="mitte"><input type="checkbox"></td></tr>
+      <tr><td>Die Blöcke wurden auf Wagen mit Rädern transportiert.</td><td class="mitte"><input type="checkbox"></td><td class="mitte"><input type="checkbox"></td></tr>
+      <tr><td>Man weiß heute ganz genau, wie die Rampe aussah.</td><td class="mitte"><input type="checkbox"></td><td class="mitte"><input type="checkbox"></td></tr>
+      <tr><td>Verletzte Arbeiter wurden medizinisch versorgt.</td><td class="mitte"><input type="checkbox"></td><td class="mitte"><input type="checkbox"></td></tr>
+    </table>
+  </div>
+  {{ rand() }}
+</section>
+
+<!-- ===== Aufgabe 6 ===== -->
+<section class="aufgabe" data-aufgabe="6">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">6</span> Ohne Nil keine Pyramide</h2>
+    <p>Der Nil war für den Pyramidenbau sehr wichtig. <strong>Erkläre</strong> mit mindestens zwei Gründen, warum.
+       Denke an die Steine, an die Arbeiter und an die Nilflut.</p>
+    <button type="button" class="zeig" data-station="nil">🔍 Nil zeigen</button>
+    <textarea class="eingabe freitext" rows="5"></textarea>
+  </div>
+  {{ rand() }}
+</section>
+
+<script>
+  // Diorama im Vollbild: großer Knopf und 🔍-Knöpfe öffnen es, „Zurück“ schließt es (gleicher Server → direkter Zugriff)
+  (function () {
+    var voll = document.getElementById('pyr-voll'), frame = document.getElementById('diorama');
+    if (!voll || !frame) { return; }
+    var wartend = null;                       // Station, die nach dem Laden geöffnet werden soll
+
+    function dio() { try { return frame.contentWindow && frame.contentWindow.diorama; } catch (e) { return null; } }
+    function station(key) {
+      var d = dio();
+      if (d) { if (key) { d.openInfo(key, { fly: true }); } } else { wartend = key; }
+    }
+    frame.addEventListener('load', function () {
+      if (!frame.getAttribute('src')) { return; }
+      var n = 0, t = setInterval(function () {          // warten, bis das 3D-Modell bereit ist
+        var d = dio();
+        if (d || ++n > 100) {
+          clearInterval(t);
+          if (d && !voll.classList.contains('offen') && d.sleep) { d.sleep(true); }
+          if (d && wartend) { d.openInfo(wartend, { fly: true }); wartend = null; }
+        }
+      }, 100);
+    });
+
+    function oeffnen(key) {
+      if (!frame.getAttribute('src')) { frame.setAttribute('src', frame.getAttribute('data-src')); }
+      voll.classList.add('offen'); document.body.classList.add('pyr-offen');
+      var d = dio(); if (d && d.sleep) { d.sleep(false); }
+      try { window.dispatchEvent(new Event('resize')); frame.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {}
+      var rq = voll.requestFullscreen || voll.webkitRequestFullscreen;
+      if (rq) { try { var p = rq.call(voll); if (p && p.catch) { p.catch(function () {}); } } catch (e) {} }
+      if (key) { station(key); } else { wartend = null; }
+      try { frame.focus(); } catch (e) {}
+    }
+    function schliessen() {
+      voll.classList.remove('offen'); document.body.classList.remove('pyr-offen');
+      var d = dio(); if (d && d.sleep) { d.sleep(true); }
+      var fe = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    }
+
+    document.addEventListener('click', function (e) {
+      var p = e.target.closest && e.target.closest('[data-pyr]');
+      if (p) { if (p.getAttribute('data-pyr') === 'auf') { oeffnen(null); } else { schliessen(); } return; }
+      var b = e.target.closest && e.target.closest('.zeig');
+      if (b) { oeffnen(b.getAttribute('data-station')); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && voll.classList.contains('offen') && !document.fullscreenElement) { schliessen(); }
+    });
+  })();
+</script>
