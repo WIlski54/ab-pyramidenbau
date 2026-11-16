@@ -999,6 +999,8 @@ KI_ANBIETER = {
                   'url': 'https://api.anthropic.com/v1/messages'},
     'gemini': {'name': 'Gemini (Google)', 'modell': 'gemini-2.5-flash',
                'url': 'https://generativelanguage.googleapis.com/v1beta/models/{modell}:generateContent'},
+    'openai': {'name': 'OpenAI (ChatGPT)', 'modell': 'gpt-4.1-mini',
+               'url': 'https://api.openai.com/v1/chat/completions'},
 }
 MODELL_RE = re.compile(r'^[A-Za-z0-9._:-]{1,60}$')
 KEY_RE = re.compile(r'^[A-Za-z0-9._\-]{8,300}$')
@@ -1094,6 +1096,12 @@ def ki_aufruf(system, nachrichten, anbieter=None, modell=None, key=None):
         body = {'model': modell, 'max_tokens': KI_MAX_TOKENS, 'system': system,
                 'messages': [{'role': 'user' if n['rolle'] == 'user' else 'assistant', 'content': n['text']}
                              for n in nachrichten]}
+    elif anbieter == 'openai':
+        kopf = {'Authorization': f'Bearer {key}', 'content-type': 'application/json'}
+        body = {'model': modell, 'max_completion_tokens': KI_MAX_TOKENS,
+                'messages': [{'role': 'system', 'content': system}] +
+                            [{'role': 'user' if n['rolle'] == 'user' else 'assistant', 'content': n['text']}
+                             for n in nachrichten]}
     else:
         kopf = {'x-goog-api-key': key, 'content-type': 'application/json'}
         body = {'systemInstruction': {'parts': [{'text': system}]},
@@ -1113,6 +1121,8 @@ def ki_aufruf(system, nachrichten, anbieter=None, modell=None, key=None):
     try:
         if anbieter == 'anthropic':
             text = ''.join(b.get('text', '') for b in antwort['content'] if b.get('type') == 'text')
+        elif anbieter == 'openai':
+            text = antwort['choices'][0]['message'].get('content') or ''
         else:
             text = ''.join(p.get('text', '') for p in antwort['candidates'][0]['content']['parts'])
     except (KeyError, IndexError, TypeError, AttributeError):

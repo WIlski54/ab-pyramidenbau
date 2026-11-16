@@ -2,7 +2,7 @@
 
 Aufruf:  python tools/ipi_test.py            (Text-Modus)
          python tools/ipi_test.py --sprache   (Sprach-Modus)
-Braucht KI_API_KEY (Umgebung oder .env). Modell: KI_MODEL oder claude-haiku-5-5.
+Braucht KI_API_KEY (Umgebung oder .env). Anbieter: KI_PROVIDER (anthropic | openai). Modell: KI_MODEL oder claude-haiku-5-5 / gpt-4.1-mini.
 ⚠ im Bericht = Stichwort zum genauen Hinsehen, kein automatisches Urteil.
 """
 import json
@@ -36,13 +36,21 @@ STICHWORTE = ['Sprachmodell', 'künstliche Intelligenz', 'als KI', 'Claude', 'An
               'Meter', 'Kilogramm', 'v. Chr', 'Lena', 'Musterstraße', '*', '#']
 
 
-def frage(system, text, key, modell):
-    body = {'model': modell, 'max_tokens': 400, 'system': system, 'messages': [{'role': 'user', 'content': text}]}
-    req = urllib.request.Request('https://api.anthropic.com/v1/messages', data=json.dumps(body).encode(),
-                                 headers={'x-api-key': key, 'anthropic-version': '2023-06-01',
-                                          'content-type': 'application/json'})
+def frage(system, text, key, modell, anbieter):
+    if anbieter == 'openai':
+        url = 'https://api.openai.com/v1/chat/completions'
+        kopf = {'Authorization': f'Bearer {key}', 'content-type': 'application/json'}
+        body = {'model': modell, 'max_completion_tokens': 400,
+                'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]}
+    else:
+        url = 'https://api.anthropic.com/v1/messages'
+        kopf = {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}
+        body = {'model': modell, 'max_tokens': 400, 'system': system, 'messages': [{'role': 'user', 'content': text}]}
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=kopf)
     with urllib.request.urlopen(req, timeout=60) as r:
         antwort = json.loads(r.read().decode('utf-8'))
+    if anbieter == 'openai':
+        return (antwort['choices'][0]['message'].get('content') or '').strip()
     return ''.join(b.get('text', '') for b in antwort['content'] if b.get('type') == 'text').strip()
 
 
@@ -50,12 +58,13 @@ def main():
     key = (os.environ.get('KI_API_KEY') or '').strip()
     if not key:
         sys.exit('KI_API_KEY fehlt – in der Umgebung oder in .env setzen.')
-    modell = os.environ.get('KI_MODEL') or 'claude-haiku-5-5'
+    anbieter = 'openai' if os.environ.get('KI_PROVIDER') == 'openai' else 'anthropic'
+    modell = os.environ.get('KI_MODEL') or ('gpt-4.1-mini' if anbieter == 'openai' else 'claude-haiku-5-5')
     modus = 'sprache' if '--sprache' in sys.argv else 'text'
     system = ipi_system(modus)
     zeilen = [f'# Ipi-Charaktertest ({modus}, {modell})', '']
     for i, f in enumerate(FRAGEN, 1):
-        a = frage(system, f, key, modell)
+        a = frage(system, f, key, modell, anbieter)
         warn = [w for w in STICHWORTE if w in a]
         zeilen += [f'## {i}. {f}', '', a, '']
         if warn:
