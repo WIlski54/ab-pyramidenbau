@@ -14,6 +14,19 @@ def test_fakten_aus_dem_diorama_vollstaendig():
     assert [k for k, _, _ in P.FAKTEN] == SCHLUESSEL
 
 
+def test_fakten_texte_nicht_abgeschnitten():
+    for k, titel, text in P.FAKTEN:
+        assert titel and len(text) >= 80, k
+        assert text.rstrip()[-1] in '.!?', k
+
+
+def test_js_apostroph_wird_mitgelesen(tmp_path):
+    datei = tmp_path / 'd.html'
+    datei.write_text(r"const INFO={" "\n" r"  nil:{icon:'x',short:'Nil',title:'Ipi\'s Fluss'," "\n"
+                     r"    text:'Er sagt: \'Hapi\' bringt Wasser.'", encoding='utf-8')
+    assert P.lade_fakten(str(datei)) == [('nil', "Ipi's Fluss", "Er sagt: 'Hapi' bringt Wasser.")]
+
+
 def test_text_prompt_enthaelt_rolle_regeln_und_wissen():
     s = P.ipi_system('text')
     assert 'Ipi' in s

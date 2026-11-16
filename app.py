@@ -999,6 +999,8 @@ KI_ANBIETER = {
                   'url': 'https://api.anthropic.com/v1/messages'},
     'gemini': {'name': 'Gemini (Google)', 'modell': 'gemini-2.5-flash',
                'url': 'https://generativelanguage.googleapis.com/v1beta/models/{modell}:generateContent'},
+    # gpt-4.1-mini: schnell, ohne internes „Nachdenken“. Bei Denk-Modellen (o*, gpt-5*) zählen die Denk-Tokens
+    # zu max_completion_tokens – mit KI_MAX_TOKENS = 400 kann die Antwort dann leer bleiben.
     'openai': {'name': 'OpenAI (ChatGPT)', 'modell': 'gpt-4.1-mini',
                'url': 'https://api.openai.com/v1/chat/completions'},
 }

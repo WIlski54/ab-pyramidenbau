@@ -8,13 +8,18 @@ import os
 import re
 
 _PFAD_DIORAMA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'diorama', 'pyramidenbau.html')
-_INFO_RE = re.compile(r"\n  (\w+):\{icon:'[^']*',short:'[^']*',title:'([^']*)',\s*text:'([^']*)'")
+_JS_TEXT = r"((?:[^'\\]|\\.)*)"          # JS-String in einfachen Anführungszeichen, auch mit \' darin
+_INFO_RE = re.compile(r"\n  (\w+):\{icon:'[^']*',short:'[^']*',title:'" + _JS_TEXT + r"',\s*text:'" + _JS_TEXT + "'")
+
+
+def _js_unescape(t):
+    return re.sub(r'\\(.)', r'\1', t)
 
 
 def lade_fakten(pfad=_PFAD_DIORAMA):
     """[(schluessel, titel, text)] aus dem INFO-Objekt des Dioramas, in Reihenfolge."""
     with open(pfad, encoding='utf-8') as f:
-        return _INFO_RE.findall(f.read())
+        return [(k, _js_unescape(t), _js_unescape(x)) for k, t, x in _INFO_RE.findall(f.read())]
 
 
 FAKTEN = lade_fakten()
