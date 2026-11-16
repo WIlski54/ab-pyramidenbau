@@ -254,11 +254,13 @@
     box.hidden = true;
     var kopf = document.createElement('div');
     kopf.className = 'ki-kopf';
+    var eigen = sec.hasAttribute('data-ki-eigen');      // Lehreransicht einer Aufgabe mit eigener KI-Oberfläche
     var t = document.createElement('strong');
-    t.textContent = '🤖 KI-Hilfe';
+    t.textContent = eigen ? '🎙️ Interview mit Ipi' : '🤖 KI-Hilfe';
     var sub = document.createElement('span');
     sub.className = 'ki-sub';
-    sub.textContent = MODUS === 'schueler' ? 'Gibt Tipps, keine Lösungen. Deine Lehrkraft kann mitlesen.' : 'Verlauf (nur lesen)';
+    sub.textContent = MODUS === 'schueler' ? 'Gibt Tipps, keine Lösungen. Deine Lehrkraft kann mitlesen.'
+      : (eigen ? 'Die KI spielt Ipi · Verlauf (nur lesen)' : 'Verlauf (nur lesen)');
     kopf.appendChild(t);
     kopf.appendChild(sub);
     var verlauf = document.createElement('div');
@@ -269,7 +271,7 @@
     box.appendChild(kopf);
     box.appendChild(verlauf);
     box.appendChild(status);
-    var b = { box: box, verlauf: verlauf, status: status, form: null, ta: null, knopf: null, fehler: '' };
+    var b = { box: box, verlauf: verlauf, status: status, form: null, ta: null, knopf: null, fehler: '', eigen: eigen };
     if (MODUS === 'schueler') {
       var form = document.createElement('form');
       form.className = 'ki-form';
@@ -304,7 +306,7 @@
     e.setAttribute('data-id', m.id);
     var wer = document.createElement('span');
     wer.className = 'ki-wer';
-    wer.textContent = m.rolle === 'user' ? (MODUS === 'schueler' ? 'Du' : 'Schüler:in') : '🤖 KI';
+    wer.textContent = m.rolle === 'user' ? (MODUS === 'schueler' ? 'Du' : 'Schüler:in') : (b.eigen ? 'Ipi (KI)' : '🤖 KI');
     var text = document.createElement('div');
     text.textContent = m.text;                         // textContent: kein HTML aus Fragen oder KI-Antworten
     e.appendChild(wer);
@@ -318,7 +320,7 @@
   function kiAktualisieren(nr) {
     var b = kiBoxen[nr];
     if (!b) { return; }
-    var frei = !!hilfeBoxen[nr] && hilfeBoxen[nr].wert === 'ki';
+    var frei = b.eigen || (!!hilfeBoxen[nr] && hilfeBoxen[nr].wert === 'ki');   // eigene KI-Aufgabe: immer offen
     var hatVerlauf = b.verlauf.children.length > 0;
     b.box.hidden = !(frei || hatVerlauf);
     b.box.classList.toggle('frei', frei);
