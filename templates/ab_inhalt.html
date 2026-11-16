@@ -19,6 +19,8 @@
   Knöpfe mit class="zeig" und data-station="…" öffnen es ebenso, gleich an der passenden Station
   (Schlüssel wie im Diorama: nil, hafen, steinbruch, transport, rampe, spitze, pyramide, bauzeit,
   verwaltung, personal, arbeiterstadt, versorgung, werkstatt). Alle Knöpfe sind <button>, also KEINE Eingabefelder.
+  Aufgabe 6 „Interview mit Ipi“ trägt data-ki-eigen: Die Bühne (static/ipi/ipi_interview.js) baut ihr Gesprächsfeld
+  erst nach AB.start, es zählt also NICHT als Eingabefeld. Feldnummern a6.f1–f6 = Protokoll-Tabelle.
 #}
 {% macro rand() %}
 <div class="rand">
@@ -208,10 +210,31 @@
   {{ rand() }}
 </section>
 
-<!-- ===== Aufgabe 6 ===== -->
-<section class="aufgabe" data-aufgabe="6">
+<!-- ===== Aufgabe 6: Interview mit Ipi (eigene KI-Oberfläche, siehe static/ipi/) ===== -->
+<link rel="stylesheet" href="{{ url_for('static', filename='ipi/ipi.css', v=v) }}">
+<section class="aufgabe" data-aufgabe="6" data-ki-eigen>
   <div class="aufgabe-inhalt">
-    <h2><span class="nr">6</span> Ohne Nil keine Pyramide</h2>
+    <h2><span class="nr">6</span> Interview mit Ipi</h2>
+    <p>Ipi ist Bauer. Jedes Jahr zur Nilflut kommt er nach Gizeh und zieht Steinblöcke. <strong>Führe</strong> ein
+       Interview mit ihm. <strong>Notiere</strong> drei deiner Fragen und <strong>fasse</strong> seine Antworten in
+       eigenen Worten <strong>zusammen</strong>.</p>
+    <div class="ipi-buehne" data-ipi-buehne data-basis="{{ url_for('static', filename='ipi/') }}"></div>
+    <table class="ab">
+      <tr><th>Meine Frage</th><th>Ipis Antwort in eigenen Worten</th></tr>
+      <tr><td><input class="eingabe" type="text"></td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td><input class="eingabe" type="text"></td><td><input class="eingabe" type="text"></td></tr>
+      <tr><td><input class="eingabe" type="text"></td><td><input class="eingabe" type="text"></td></tr>
+    </table>
+  </div>
+  {{ rand() }}
+</section>
+<script src="{{ url_for('static', filename='ipi/ipi.js', v=v) }}"></script>
+<script src="{{ url_for('static', filename='ipi/ipi_interview.js', v=v) }}"></script>
+
+<!-- ===== Aufgabe 7 ===== -->
+<section class="aufgabe" data-aufgabe="7">
+  <div class="aufgabe-inhalt">
+    <h2><span class="nr">7</span> Ohne Nil keine Pyramide</h2>
     <p>Der Nil war für den Pyramidenbau sehr wichtig. <strong>Erkläre</strong> mit mindestens zwei Gründen, warum.
        Denke an die Steine, an die Arbeiter und an die Nilflut.</p>
     <button type="button" class="zeig" data-station="nil">🔍 Nil zeigen</button>

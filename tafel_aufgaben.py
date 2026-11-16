@@ -31,8 +31,8 @@ def _schalen(*zahlen):
 
 # Die Tafel-Fassungen entsprechen dem AB (gleiche Felder, gleiche Reihenfolge wie in ab_inhalt.html): Was eine Person
 # im AB eingetragen hat, steht an der Tafel schon in den Feldern und lässt sich dort bearbeiten – je Aufgabe passend:
-#   tabelle (Aufgabe 1, 2, 4, 5): Tabelle mit Eingabefeldern (Tastatur) und Ankreuzfeldern
-#   lueckentext (3) · freitext (6)
+#   tabelle (Aufgabe 1, 2, 4, 5, 6): Tabelle mit Eingabefeldern (Tastatur) und Ankreuzfeldern
+#   lueckentext (3) · freitext (7)   – Aufgabe 6 (Interview): Musterlösung = Beispiel-Interview
 # tabelle: spalten, breiten (Gewichte), zeilen = Zellen: str = fester Text, "F" = Eingabefeld, "Z" = Zifferneingabe,
 #          "H" = Ankreuzfeld; Felder heißen c0, c1, … in Lesereihenfolge (wie die Eingabefelder im AB).
 VARIANTEN = {
@@ -113,7 +113,14 @@ VARIANTEN = {
                      ["Verletzte Arbeiter wurden medizinisch versorgt.", "H", "H"]],
           "loesung": [["false"], ["true"], ["true"], ["false"], ["true"], ["false"],
                       ["false"], ["true"], ["false"], ["true"], ["true"], ["false"]]},
-    "6": {"titel": "Aufgabe 6 · Ohne Nil keine Pyramide", "typ": "freitext",
+    "6": {"titel": "Aufgabe 6 · Interview mit Ipi", "typ": "tabelle",
+          "frage": "Notiere drei Fragen an Ipi und fasse seine Antworten in eigenen Worten zusammen.",
+          "spalten": ["Meine Frage", "Ipis Antwort"], "breiten": [1, 1.4], "schrift": 19,
+          "zeilen": [["F", "F"], ["F", "F"], ["F", "F"]],
+          "loesung": [["Bist du ein Sklave?"], ["Nein, er ist Bauer und arbeitet zur Nilflut für den König."],
+                      ["Was bekommst du als Lohn?"], ["Brot, Bier, Zwiebeln, manchmal Fisch oder Fleisch."],
+                      ["Wie zieht ihr die Steine?"], ["Auf Holzschlitten, vorne gießt einer Wasser auf den Sand."]]},
+    "7": {"titel": "Aufgabe 7 · Ohne Nil keine Pyramide", "typ": "freitext",
           "frage": "Der Nil war für den Pyramidenbau sehr wichtig. Erkläre mit mindestens zwei Gründen, warum. "
                    "Denke an die Steine, an die Arbeiter und an die Nilflut."},
 }
