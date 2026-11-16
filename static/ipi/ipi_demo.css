@@ -13,7 +13,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;backgrou
 .modus,.wahl{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:16px}
 .wahl select{font:inherit;padding:4px 6px;border:1.5px solid var(--rand);border-radius:8px;background:#fff}
 .wahl option:disabled{color:#aaa}
-.sprechknopf{min-height:84px;border:0;border-radius:999px;font:700 24px inherit;font-family:inherit;color:#fff;
+.sprechknopf{min-height:84px;border:0;border-radius:999px;font-family:inherit;font-weight:700;font-size:24px;color:#fff;
   background:var(--knopf);box-shadow:0 6px 0 #7d4c12;cursor:pointer;touch-action:manipulation}
 .sprechknopf.nimmt{background:#b3261e;box-shadow:0 6px 0 #7a1712;animation:puls 1.2s infinite}
 .sprechknopf:disabled{opacity:.55;cursor:default;animation:none}
