@@ -35,7 +35,13 @@ def netz(monkeypatch):
 
 def test_saetze_fasst_stuecke_zusammen():
     stuecke = ['Hallo! Ich bin Ipi. Ich ', 'ziehe Steine. Und du?']
-    assert list(S.saetze(stuecke)) == ['Hallo! Ich bin Ipi. Ich ziehe Steine.', 'Und du?']
+    assert list(S.saetze(stuecke)) == ['Hallo! Ich bin Ipi.', 'Ich ziehe Steine. Und du?']
+
+
+def test_erster_satz_frueh_raus():
+    # der erste Satz darf kurz sein (schneller erster Ton), danach werden kurze Sätze zusammengelegt
+    stuecke = ['Ich bin kein Sklave. Ich bin Bauer. ', 'Ja. Und du?']
+    assert list(S.saetze(stuecke)) == ['Ich bin kein Sklave.', 'Ich bin Bauer. Ja. Und du?']
 
 
 def test_saetze_leer():

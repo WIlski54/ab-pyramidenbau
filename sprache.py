@@ -144,17 +144,19 @@ def denken_stream(system, nachrichten, key, modell, max_tokens=300):
                 yield stueck
 
 
-def saetze(stuecke, mindestlaenge=25):
-    """Fasst Textstücke zu Sätzen zusammen; sehr kurze Sätze („Hallo!“) werden mit dem nächsten vertont."""
-    puffer = ''
+def saetze(stuecke, mindestlaenge=25, erste_mindestlaenge=8):
+    """Fasst Textstücke zu Sätzen zusammen; sehr kurze Sätze („Hallo!“) werden mit dem nächsten vertont.
+    Der erste Satz darf kürzer sein (erste_mindestlaenge): Er geht sofort in die Sprachausgabe -> früher erster Ton."""
+    puffer, grenze = '', erste_mindestlaenge
     for s in stuecke:
         puffer += s
         while True:
-            schnitt = next((m.end() for m in _ENDE.finditer(puffer) if m.end() >= mindestlaenge), None)
+            schnitt = next((m.end() for m in _ENDE.finditer(puffer) if m.end() >= grenze), None)
             if schnitt is None:
                 break
             satz, puffer = puffer[:schnitt].strip(), puffer[schnitt:]
             if satz:
+                grenze = mindestlaenge
                 yield satz
     if puffer.strip():
         yield puffer.strip()
