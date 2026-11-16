@@ -247,6 +247,7 @@
 
   function baueKi(sec, nr) {
     if (!KI_DATEN || kiBoxen[nr]) { return; }
+    if (MODUS === 'schueler' && sec.hasAttribute('data-ki-eigen')) { return; }   // Aufgabe mit eigener KI-Oberfläche (z. B. Ipi)
     var box = document.createElement('div');
     box.className = 'ki-box';
     box.setAttribute('data-ki', nr);
@@ -365,7 +366,7 @@
     socket.on('ki_nachricht', function (d) {
       if (LEHRER_EDIT && d.schueler_id !== LEHRER_EDIT.schueler_id) { return; }
       kiNachricht(d.aufgabe, d);
-      if (MODUS === 'schueler' && d.rolle !== 'user') {
+      if (MODUS === 'schueler' && d.rolle !== 'user' && kiBoxen[d.aufgabe]) {
         zeigeToast('🤖 Die KI hat bei Aufgabe ' + d.aufgabe + ' geantwortet – ansehen', '.ki-box[data-ki="' + d.aufgabe + '"]');
       }
     });
@@ -764,5 +765,6 @@
     }
   }
 
-  window.AB = { start: start, live: live, setzeVorstellenListe: setzeVorstellenListe, setzeHilfeListe: setzeHilfeListe };
+  window.AB = { start: start, live: live, setzeVorstellenListe: setzeVorstellenListe, setzeHilfeListe: setzeHilfeListe,
+                socket: function () { return socket; } };
 })();
