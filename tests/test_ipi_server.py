@@ -8,12 +8,13 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault('LEHRER_PASSWORD', 'test')
 os.environ['ASYNC_MODE'] = 'threading'
-os.environ['KI_API_KEY'] = 'test-schluessel-123'
 import app as A  # noqa: E402
 
 
 @pytest.fixture
-def schueler():
+def schueler(monkeypatch):
+    monkeypatch.setitem(A.KI, 'key', 'test-schluessel-123')   # unabhängig von .env und Import-Reihenfolge
+    monkeypatch.setitem(A.KI, 'an', True)
     c = A.app.test_client()
     c.post('/login', data={'pseudonym': 'T' + uuid.uuid4().hex[:8]})
     sc = A.socketio.test_client(A.app, flask_test_client=c)
@@ -58,3 +59,9 @@ def test_ipi_frage_ohne_freigabe(schueler, monkeypatch):
 def test_andere_aufgaben_brauchen_weiter_freigabe(schueler):
     res = schueler.emit('ki_frage', {'aufgabe': '5', 'text': 'Hilfe?'}, callback=True)
     assert res == {'ok': False, 'fehler': 'nicht_freigegeben'}
+
+
+def test_ipi_folgt_dem_ein_aus_schalter(schueler, monkeypatch):
+    monkeypatch.setitem(A.KI, 'an', False)
+    res = schueler.emit('ki_frage', {'aufgabe': '6', 'text': 'Wer bist du?'}, callback=True)
+    assert res == {'ok': False, 'fehler': 'ki_aus'}
