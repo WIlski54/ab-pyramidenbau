@@ -1,0 +1,183 @@
+/* ipi.js – animiertes Porträt des Arbeiters Ipi (2.5D aus deckungsgleichen, gemalten Ebenen).
+ *
+ * Ipi.erzeuge(canvas, basisUrl) lädt basisUrl + 'ebenen.json' und die Bilder und liefert (Promise) eine Figur:
+ *   figur.zustand('wartet' | 'hoert' | 'denkt' | 'spricht')
+ *   figur.sprichText(text, msProZeichen) -> Promise, erfüllt am Ende (Mund im Silbentakt)
+ *   figur.sprichAudio(audioNode)          Mund folgt der Lautstärke (für den Sprach-Demonstrator)
+ *   figur.stumm()                          beendet Sprechen sofort
+ *   figur.spricht()                        true, solange Text- oder Audio-Sprechen läuft
+ * ebenen.json: {breite, hoehe, mund:{x,y,w,h}, augen:{x,y,w,h},
+ *               bilder:{basis, mund1, mund2, mund3, augen_zu, seite}}
+ *   Varianten unterscheiden sich vom Grundbild NUR in ihrem Rechteck -> es wird nur das Rechteck darübergelegt.
+ *   Fehlen mund1–3, öffnet eine Notlösung den Mund per Verzerrung des Grundbilds.
+ */
+(function (root) {
+  'use strict';
+
+  var OFFEN = { a: 1, 'ä': 0.8, o: 0.85, 'ö': 0.7, u: 0.6, 'ü': 0.5, e: 0.55, i: 0.4, y: 0.4 };
+
+  // Text -> [[dauer_ms, mundöffnung 0..1], ...]
+  function mundPlan(text, msProZeichen) {
+    var ms = msProZeichen || 55;
+    var s = String(text || '').toLowerCase();
+    var plan = [];
+    for (var k = 0; k < s.length; k++) {
+      var c = s.charAt(k);
+      if (Object.prototype.hasOwnProperty.call(OFFEN, c)) { plan.push([ms, OFFEN[c]]); }
+      else if (/[.!?]/.test(c)) { plan.push([ms * 6, 0]); }
+      else if (/[,;:–-]/.test(c)) { plan.push([ms * 3, 0]); }
+      else if (/\s/.test(c)) { plan.push([ms, 0.1]); }
+      else { plan.push([ms, 0.15]); }
+    }
+    return plan;
+  }
+
+  // Mundöffnung -> zwei benachbarte Ebenen (0 = basis, 1..3 = mund1..mund3) und Deckkraft der oberen
+  function mischung(m) {
+    var x = Math.max(0, Math.min(1, m)) * 3;
+    var unten = Math.min(2, Math.floor(x));
+    return { unten: unten, oben: unten + 1, alpha: x - unten };
+  }
+
+  function ladeBild(url) {
+    return new Promise(function (ok, fehler) {
+      var b = new Image();
+      b.onload = function () { ok(b); };
+      b.onerror = function () { fehler(new Error('Bild fehlt: ' + url)); };
+      b.src = url;
+    });
+  }
+
+  function erzeuge(canvas, basisUrl) {
+    return fetch(basisUrl + 'ebenen.json').then(function (r) { return r.json(); }).then(function (cfg) {
+      var namen = Object.keys(cfg.bilder);
+      return Promise.all(namen.map(function (n) { return ladeBild(basisUrl + cfg.bilder[n]); })).then(function (liste) {
+        var bilder = {};
+        namen.forEach(function (n, i) { bilder[n] = liste[i]; });
+        return new Figur(canvas, cfg, bilder);
+      });
+    });
+  }
+
+  function Figur(canvas, cfg, bilder) {
+    var self = this;
+    this.c = canvas; this.ctx = canvas.getContext('2d'); this.cfg = cfg; this.b = bilder;
+    canvas.width = cfg.breite; canvas.height = cfg.hoehe;
+    this.mund = 0; this.mundZiel = 0; this.z = 'wartet'; this.seite = 0; this.lehnen = 0;
+    this.blinzelBis = 0; this.naechstesBlinzeln = performance.now() + 2500;
+    this.plan = null; this.planStart = 0; this.planEnde = null;
+    this.analyser = null; this.puffer = null;
+    this.sichtbar = true;
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (e) { self.sichtbar = e[0].isIntersecting; }).observe(canvas);
+    }
+    function schleife(t) { self.zeichne(t); requestAnimationFrame(schleife); }
+    requestAnimationFrame(schleife);
+  }
+
+  Figur.prototype.zeichne = function (t) {
+    if (!this.sichtbar) { return; }
+    if (this.plan) {
+      var dt = t - this.planStart, summe = 0, ziel = 0, fertig = true;
+      for (var k = 0; k < this.plan.length; k++) {
+        summe += this.plan[k][0];
+        if (dt < summe) { ziel = this.plan[k][1]; fertig = false; break; }
+      }
+      this.mundZiel = ziel;
+      if (fertig) { this.planBeenden(); }
+    } else if (this.analyser) {
+      this.analyser.getFloatTimeDomainData(this.puffer);
+      var q = 0;
+      for (var i = 0; i < this.puffer.length; i++) { q += this.puffer[i] * this.puffer[i]; }
+      this.mundZiel = Math.min(1, Math.sqrt(q / this.puffer.length) * 6);
+    } else {
+      this.mundZiel = 0;
+    }
+    this.mund += (this.mundZiel - this.mund) * 0.45;
+    if (t > this.naechstesBlinzeln) {
+      this.blinzelBis = t + 130;
+      this.naechstesBlinzeln = t + 3000 + Math.random() * 3000;
+    }
+    this.seite += ((this.z === 'denkt' ? 1 : 0) - this.seite) * 0.08;
+    this.lehnen += ((this.z === 'hoert' ? 1 : 0) - this.lehnen) * 0.06;
+
+    var W = this.cfg.breite, H = this.cfg.hoehe, ctx = this.ctx;
+    var atmen = 1 + 0.006 * Math.sin(t / 4000 * 2 * Math.PI);
+    var s = 1.015 * atmen * (1 + 0.02 * this.lehnen);          // 1,5 % größer: keine leeren Ecken beim Wiegen
+    var dreh = 0.006 * Math.sin(t / 7000 * 2 * Math.PI);
+    ctx.save();
+    ctx.clearRect(0, 0, W, H);
+    ctx.translate(W / 2, H); ctx.rotate(dreh); ctx.scale(s, s); ctx.translate(-W / 2, -H);
+    ctx.drawImage(this.b.basis, 0, 0, W, H);
+    this.zeichneMund();
+    this.zeichneAugen(t);
+    ctx.restore();
+  };
+
+  Figur.prototype.ausschnitt = function (bild, r, alpha) {
+    var ctx = this.ctx;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(bild, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    ctx.globalAlpha = 1;
+  };
+
+  Figur.prototype.zeichneMund = function () {
+    var r = this.cfg.mund, b = this.b, ctx = this.ctx;
+    if (b.mund1 && b.mund2 && b.mund3) {
+      var m = mischung(this.mund), eb = [b.basis, b.mund1, b.mund2, b.mund3];
+      if (m.unten > 0) { this.ausschnitt(eb[m.unten], r, 1); }
+      if (m.alpha > 0.01) { this.ausschnitt(eb[m.oben], r, m.alpha); }
+    } else if (this.mund > 0.03) {
+      // Notlösung: untere Hälfte des Mundbereichs nach unten dehnen, dunkle Mundöffnung dazwischen
+      var halb = Math.round(r.h / 2), zug = this.mund * r.h * 0.18;
+      ctx.drawImage(b.basis, r.x, r.y + halb, r.w, r.h - halb, r.x, r.y + halb, r.w, r.h - halb + zug);
+      ctx.fillStyle = 'rgba(45,18,12,0.85)';
+      ctx.beginPath();
+      ctx.ellipse(r.x + r.w / 2, r.y + halb + zug / 2, r.w * 0.16, Math.max(1, zug / 2), 0, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  };
+
+  Figur.prototype.zeichneAugen = function (t) {
+    var r = this.cfg.augen, b = this.b;
+    if (b.seite && this.seite > 0.01) { this.ausschnitt(b.seite, r, this.seite); }
+    if (b.augen_zu && t < this.blinzelBis) { this.ausschnitt(b.augen_zu, r, 1); }
+  };
+
+  Figur.prototype.zustand = function (z) { this.z = z; };
+  Figur.prototype.spricht = function () { return !!(this.plan || this.analyser); };
+
+  Figur.prototype.sprichText = function (text, msProZeichen) {
+    var self = this;
+    this.stumm();
+    this.plan = mundPlan(text, msProZeichen);
+    this.planStart = performance.now();
+    this.z = 'spricht';
+    return new Promise(function (ok) { self.planEnde = ok; });
+  };
+
+  Figur.prototype.planBeenden = function () {
+    var ok = this.planEnde;
+    this.plan = null; this.planEnde = null;
+    if (this.z === 'spricht') { this.z = 'wartet'; }
+    if (ok) { ok(); }
+  };
+
+  Figur.prototype.sprichAudio = function (node) {
+    this.stumm();
+    var a = node.context.createAnalyser();
+    a.fftSize = 1024;
+    node.connect(a);
+    this.analyser = a; this.puffer = new Float32Array(a.fftSize);
+    this.z = 'spricht';
+  };
+
+  Figur.prototype.stumm = function () {
+    if (this.plan) { this.planBeenden(); }
+    if (this.analyser) { try { this.analyser.disconnect(); } catch (e) { /* schon getrennt */ } this.analyser = null; }
+    if (this.z === 'spricht') { this.z = 'wartet'; }
+  };
+
+  var Ipi = { erzeuge: erzeuge, mundPlan: mundPlan, mischung: mischung };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = Ipi; } else { root.Ipi = Ipi; }
+})(this);
