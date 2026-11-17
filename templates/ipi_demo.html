@@ -9,7 +9,8 @@
 <body>
 <header class="kopf">
   <h1>🎙️ Ipi live</h1>
-  <span class="hinweis">Sprach-Demonstrator · nur Lehrkraft · Bitte keine echten Namen nennen.</span>
+  <span class="hinweis">Sprach-Demonstrator · nur Lehrkraft · Bitte keine echten Namen nennen.
+    Das Mikrofon bleibt eingeschaltet, solange ein Gespräch läuft; gesendet wird nur, was zwischen zwei Pausen gesprochen wird.</span>
   <a href="{{ url_for('lehrer_dashboard') }}">← Dashboard</a>
 </header>
 <main class="buehne">
@@ -22,6 +23,17 @@
       <label><input type="radio" name="modus" value="kette" checked> Kette</label>
       <label><input type="radio" name="modus" value="echtzeit"> Echtzeit (OpenAI)</label>
     </div>
+    <div class="modus" role="radiogroup" aria-label="Gesprächsart">
+      <span class="titel">Gesprächsart</span>
+      <label><input type="radio" name="art" value="freihaendig" checked> Freihändig – Ipi antwortet nach einer Pause</label>
+      <label><input type="radio" name="art" value="knopf"> Sprechknopf</label>
+    </div>
+    <div class="wahl" id="wahl-pause">
+      <label>Pause bis zur Antwort
+        <input type="range" id="pause" min="0.8" max="2.0" step="0.1" value="1.2">
+        <output id="pause-wert" for="pause">1,2 s</output></label>
+      <label>Umgebung <select id="umgebung"><option value="ruhig">ruhiger Raum</option><option value="laut">lauter Klassenraum</option></select></label>
+    </div>
     <div class="wahl" id="wahl-kette">
       <label>Erkennung <select id="stt"><option value="openai">OpenAI</option><option value="lokal">Lokal (Whisper)</option></select></label>
       <label>Stimme <select id="tts"><option value="openai">OpenAI</option><option value="elevenlabs">ElevenLabs</option><option value="lokal">Lokal (XTTS)</option></select></label>
@@ -29,7 +41,10 @@
     <div class="wahl">
       <label>OpenAI-Stimme <select id="stimme"><option>ash</option><option>cedar</option><option>ballad</option><option>echo</option><option>verse</option></select></label>
     </div>
-    <button id="sprechen" class="sprechknopf" type="button">🎤 Antippen und fragen</button>
+    <button id="sprechen" class="sprechknopf" type="button">▶ Gespräch starten</button>
+    <div id="pegel" class="pegel" hidden aria-hidden="true">
+      <div id="pegel-balken" class="pegel-balken"></div><div id="pegel-schwelle" class="pegel-schwelle" hidden></div>
+    </div>
     <div id="status" class="status" aria-live="polite">Lädt …</div>
     <div id="zeiten" class="zeiten"></div>
     <div id="untertitel" class="untertitel" aria-live="polite"></div>
