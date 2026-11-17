@@ -679,9 +679,11 @@
   }
 
   /* ================= Status vom Server ================= */
+  var stimmeVorgewaehlt = false;       // einmalig: ElevenLabs bevorzugen, wenn eingerichtet (gemessen ~2 s statt ~4 s)
   function statusLaden() {
     socket.emit('ipi_demo_status', {}, function (s) {
       if (!s || !s.ok) { status(FEHLER[(s && s.fehler) || 'verboten'], true); return; }
+      if (!stimmeVorgewaehlt) { stimmeVorgewaehlt = true; if (s.tts.elevenlabs) { $('tts').value = 'elevenlabs'; } }
       [['stt', s.stt], ['tts', s.tts]].forEach(function (p) {
         var sel = $(p[0]);
         Array.prototype.forEach.call(sel.options, function (o) { o.disabled = !p[1][o.value]; });
