@@ -47,6 +47,10 @@
   // Hüllkurve, zeitbasiert (gleich schnell bei 30, 60 oder 120 Bildern/s): Mund öffnet in ~40 ms, schließt in ~90 ms –
   // so folgt er Silben statt jeder kleinen Lautstärkeschwankung.
   var ANSTIEG_MS = 40, ABFALL_MS = 90;
+
+  // Höchste Öffnung als Anteil der Stufen: 0,75 -> bei 9 Stufen höchstens Stufe 7 (aaa 85). Ganz offen (Stufe 8–9)
+  // wirkte zu weit (Stephan, 17.11.2026); der Kiefer senkt sich bei Stufe 7 noch sichtbar.
+  var MAX_OEFFNUNG = 0.75;
   function huelle(aktuell, ziel, dtMs) {
     var zeit = ziel > aktuell ? ANSTIEG_MS : ABFALL_MS;
     return aktuell + (ziel - aktuell) * (1 - Math.exp(-Math.max(0, dtMs) / zeit));
@@ -163,7 +167,7 @@
   Figur.prototype.zeichneMund = function () {
     var r = this.cfg.mund, b = this.b, ctx = this.ctx;
     if (this.mundBilder.length >= 2) {                        // Daumenkino: genau eine Stufe, voll deckend
-      var s = stufe(this.mund, this.mundBilder.length, this.stufeAlt);
+      var s = stufe(this.mund * MAX_OEFFNUNG, this.mundBilder.length, this.stufeAlt);
       this.stufeAlt = s;
       if (s > 0) { this.ausschnitt(this.mundBilder[s - 1], r, 1); }
     } else if (this.mund > 0.03) {
@@ -218,6 +222,6 @@
   };
 
   var Ipi = { erzeuge: erzeuge, mundPlan: mundPlan, stufe: stufe, huelle: huelle, pegelZuMund: pegelZuMund,
-              kontrast: kontrast, ANSTIEG_MS: ANSTIEG_MS, ABFALL_MS: ABFALL_MS };
+              kontrast: kontrast, ANSTIEG_MS: ANSTIEG_MS, ABFALL_MS: ABFALL_MS, MAX_OEFFNUNG: MAX_OEFFNUNG };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Ipi; } else { root.Ipi = Ipi; }
 })(this);

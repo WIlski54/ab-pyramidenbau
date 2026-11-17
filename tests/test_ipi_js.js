@@ -47,4 +47,7 @@ assert.strictEqual(Ipi.kontrast(0, 0.05, 16).z, 0);
 const leise = Ipi.kontrast(0.1, 0.05, 16);                 // leise Passage: Mindest-Bezug 0,25 verhindert Übersteuern
 assert.ok(leise.z < 0.5, 'leise bleibt klein ' + JSON.stringify(leise));
 
+// Höchste Öffnung begrenzt: voll laut erreicht bei 9 Stufen höchstens Stufe 7
+assert.strictEqual(Ipi.stufe(1 * Ipi.MAX_OEFFNUNG, 9, null), 7);
+
 console.log('ipi.js OK');
