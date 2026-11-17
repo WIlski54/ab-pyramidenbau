@@ -7,10 +7,11 @@
  *   figur.stumm()                          beendet Sprechen sofort
  *   figur.spricht()                        true, solange Text- oder Audio-Sprechen läuft
  * ebenen.json: {breite, hoehe, mund:{x,y,w,h}, augen:{x,y,w,h}, ausschnitte: true,
- *               bilder:{basis, mund1, mund2, mund3, augen_zu, seite}}
+ *               bilder:{basis, mund1 … mundN, augen_zu, seite}}
+ *   Mund als Daumenkino: mund1 … mundN sind immer weiter geöffnete Stufen (mit Kiefer); gezeigt wird genau eine.
  *   ausschnitte: Varianten sind RGBA-Ausschnitte ihres Rechtecks mit weichem Alpha-Rand und werden an (x,y) gezeichnet.
  *   Ohne ausschnitte: Varianten sind ganze Bilder, die sich nur im Rechteck unterscheiden; gezeichnet wird das Rechteck.
- *   Fehlen mund1–3, öffnet eine Notlösung den Mund per Verzerrung des Grundbilds.
+ *   Fehlen die Mundstufen, öffnet eine Notlösung den Mund per Verzerrung des Grundbilds.
  */
 (function (root) {
   'use strict';
@@ -33,11 +34,37 @@
     return plan;
   }
 
-  // Mundöffnung -> zwei benachbarte Ebenen (0 = basis, 1..3 = mund1..mund3) und Deckkraft der oberen
-  function mischung(m) {
-    var x = Math.max(0, Math.min(1, m)) * 3;
-    var unten = Math.min(2, Math.floor(x));
-    return { unten: unten, oben: unten + 1, alpha: x - unten };
+  // Daumenkino: Mundöffnung 0..1 -> genau EINE Stufe 0..n (0 = Grundbild). Kein Überblenden zweier Mundformen –
+  // halb durchsichtige Zähne über geschlossenen Lippen wirkten unnatürlich. Toleranz: Die alte Stufe bleibt, solange
+  // der Zielwert weniger als 0,55 Stufen entfernt ist (kein Hin- und Herspringen zwischen Nachbarstufen).
+  // Abgestimmt an echter Sprache (ElevenLabs): ~7–8 Richtungswechsel/s (≈ Silbentakt), Sprünge im Mittel ~1 Stufe.
+  function stufe(m, n, alt) {
+    var x = Math.max(0, Math.min(1, m)) * n;
+    if (alt != null && Math.abs(x - alt) < 0.55) { return alt; }
+    return Math.round(x);
+  }
+
+  // Hüllkurve, zeitbasiert (gleich schnell bei 30, 60 oder 120 Bildern/s): Mund öffnet in ~40 ms, schließt in ~90 ms –
+  // so folgt er Silben statt jeder kleinen Lautstärkeschwankung.
+  var ANSTIEG_MS = 40, ABFALL_MS = 90;
+  function huelle(aktuell, ziel, dtMs) {
+    var zeit = ziel > aktuell ? ANSTIEG_MS : ABFALL_MS;
+    return aktuell + (ziel - aktuell) * (1 - Math.exp(-Math.max(0, dtMs) / zeit));
+  }
+
+  // Lautstärke (RMS 0..1) -> Mundöffnung 0..1: leises Rauschen (unter 0,015) bleibt geschlossen, ab ~0,175 ganz offen.
+  function pegelZuMund(rms) {
+    var v = (rms - 0.015) / 0.16;
+    return v <= 0 ? 0 : v >= 1 ? 1 : Math.pow(v, 0.8);
+  }
+
+  // Kontrast: Öffnung relativ zur jüngsten Lautstärkespitze (klingt in ~400 ms ab) und weich gespreizt – die Täler
+  // zwischen Silben werden tiefer, sonst hängt der Mund bei gleichmäßiger Stimme halb offen. Bezug mindestens 0,25,
+  // damit leise Passagen nicht übersteuern. Gibt {z, spitze} zurück (spitze für den nächsten Aufruf merken).
+  function kontrast(z, spitze, dtMs) {
+    spitze = Math.max(z, spitze * Math.exp(-Math.max(0, dtMs) / 400));
+    var r = Math.min(1, z / Math.max(0.25, spitze));
+    return { z: r * r * (3 - 2 * r), spitze: spitze };
   }
 
   function ladeBild(url) {
@@ -71,6 +98,9 @@
     this.blinzelBis = 0; this.naechstesBlinzeln = performance.now() + 2500;
     this.plan = null; this.planStart = 0; this.planEnde = null;
     this.analyser = null; this.puffer = null;
+    this.mundBilder = Object.keys(bilder).filter(function (n) { return /^mund\d+$/.test(n); })   // mund1 … mundN
+      .sort(function (a, b) { return a.slice(4) - b.slice(4); }).map(function (n) { return bilder[n]; });
+    this.stufeAlt = 0; this.letzteZeit = null; this.spitze = 0.05;
     this.sichtbar = true;
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(function (e) { self.sichtbar = e[0].isIntersecting; }).observe(canvas);
@@ -80,6 +110,8 @@
   }
 
   Figur.prototype.zeichne = function (t) {
+    var schritt = this.letzteZeit == null ? 16 : Math.min(100, t - this.letzteZeit);   // ms seit dem letzten Bild
+    this.letzteZeit = t;
     if (this.plan) {
       var dt = t - this.planStart, summe = 0, ziel = 0, fertig = true;
       for (var k = 0; k < this.plan.length; k++) {
@@ -92,11 +124,13 @@
       this.analyser.getFloatTimeDomainData(this.puffer);
       var q = 0;
       for (var i = 0; i < this.puffer.length; i++) { q += this.puffer[i] * this.puffer[i]; }
-      this.mundZiel = Math.min(1, Math.sqrt(q / this.puffer.length) * 6);
+      var k2 = kontrast(pegelZuMund(Math.sqrt(q / this.puffer.length)), this.spitze, schritt);
+      this.spitze = k2.spitze;
+      this.mundZiel = k2.z;
     } else {
       this.mundZiel = 0;
     }
-    this.mund += (this.mundZiel - this.mund) * 0.45;
+    this.mund = huelle(this.mund, this.mundZiel, schritt);
     if (t > this.naechstesBlinzeln) {
       this.blinzelBis = t + 130;
       this.naechstesBlinzeln = t + 3000 + Math.random() * 3000;
@@ -128,10 +162,10 @@
 
   Figur.prototype.zeichneMund = function () {
     var r = this.cfg.mund, b = this.b, ctx = this.ctx;
-    if (b.mund1 && b.mund2 && b.mund3) {
-      var m = mischung(this.mund), eb = [b.basis, b.mund1, b.mund2, b.mund3];
-      if (m.unten > 0) { this.ausschnitt(eb[m.unten], r, 1); }
-      if (m.alpha > 0.01) { this.ausschnitt(eb[m.oben], r, m.alpha); }
+    if (this.mundBilder.length >= 2) {                        // Daumenkino: genau eine Stufe, voll deckend
+      var s = stufe(this.mund, this.mundBilder.length, this.stufeAlt);
+      this.stufeAlt = s;
+      if (s > 0) { this.ausschnitt(this.mundBilder[s - 1], r, 1); }
     } else if (this.mund > 0.03) {
       // Notlösung: untere Hälfte des Mundbereichs nach unten dehnen, dunkle Mundöffnung dazwischen
       var halb = Math.round(r.h / 2), zug = this.mund * r.h * 0.18;
@@ -183,6 +217,7 @@
     if (this.z === 'spricht') { this.z = 'wartet'; }
   };
 
-  var Ipi = { erzeuge: erzeuge, mundPlan: mundPlan, mischung: mischung };
+  var Ipi = { erzeuge: erzeuge, mundPlan: mundPlan, stufe: stufe, huelle: huelle, pegelZuMund: pegelZuMund,
+              kontrast: kontrast, ANSTIEG_MS: ANSTIEG_MS, ABFALL_MS: ABFALL_MS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Ipi; } else { root.Ipi = Ipi; }
 })(this);

@@ -42,11 +42,13 @@ NEUTRAL = 'mouth closed, eyes open'
 # und jede Variante nur innerhalb ihrer weichen Maske eingeblendet.
 LP_NULL = dict(rotate_pitch=0, rotate_yaw=0, rotate_roll=0, blink=0, eyebrow=0, wink=0, pupil_x=0, pupil_y=0,
                aaa=0, eee=0, woo=0, smile=0, src_ratio=1, sample_ratio=1, crop_factor=2)
+# Mund als Daumenkino: 9 fein gestufte Öffnungen (mund1 … mund9). ipi.js zeigt immer genau EINE Stufe – kein
+# Überblenden zweier Mundformen (das ließ Zähne durch geschlossene Lippen scheinen). Ab aaa ≈ 80 senkt sich auch
+# der Unterkiefer sichtbar; 120 wirkt bei den unteren Zähnen unnatürlich, daher höchstens 110.
+MUND_STUFEN = (12, 24, 36, 48, 61, 73, 85, 97, 110)
 VARIANTEN = {
     'basis': (None, {}),
-    'mund1': ('mund', {'aaa': 35}),                     # ab ~80 senkt sich auch der Unterkiefer sichtbar
-    'mund2': ('mund', {'aaa': 70}),
-    'mund3': ('mund', {'aaa': 110}),                    # 120 wirkt bei den unteren Zähnen unnatürlich
+    **{f'mund{i}': ('mund', {'aaa': a}) for i, a in enumerate(MUND_STUFEN, 1)},
     'augen_zu': ('augen', {'blink': -20}),
     'seite': ('augen', {'pupil_x': 15, 'pupil_y': 8}),
 }
