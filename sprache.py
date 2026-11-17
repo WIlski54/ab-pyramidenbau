@@ -4,7 +4,8 @@
   sprechen(text, anbieter, …)           -> (bytes, mime)   anbieter: 'openai' | 'elevenlabs' | 'lokal'
   denken_stream(system, nachrichten, …) -> Textstücke      (OpenAI Chat Completions, stream=True)
   saetze(stuecke)                       -> ganze Sätze     (zum satzweisen Vertonen)
-  echtzeit_schluessel(system, stimme, …) -> kurzlebiger OpenAI-Realtime-Schlüssel (ek_…) für WebRTC im Browser
+  echtzeit_schluessel(system, stimme, …, vad) -> kurzlebiger OpenAI-Realtime-Schlüssel (ek_…) für WebRTC im Browser
+                                           (vad: Sprechpausen-Erkennung des Servers oder None = Sprechknopf)
 Schlüssel werden als Parameter übergeben, stehen nie in Fehlermeldungen und verlassen den Server nie
 (Ausnahme: der kurzlebige ek_-Schlüssel, genau dafür ist er da). Nur urllib – keine neuen Abhängigkeiten.
 """
@@ -162,13 +163,16 @@ def saetze(stuecke, mindestlaenge=25, erste_mindestlaenge=8):
         yield puffer.strip()
 
 
-def echtzeit_schluessel(system, stimme, key):
+def echtzeit_schluessel(system, stimme, key, vad=None):
+    """vad: Dict für audio.input.turn_detection (z. B. server_vad, freihändig) oder None (Sprechknopf)."""
     if not key:
         raise SprachFehler('aus')
     if stimme not in STIMMEN:
         raise SprachFehler('dienst')
+    erkennung = dict(vad) if isinstance(vad, dict) else None
     sitzung = {'type': 'realtime', 'model': ECHTZEIT_MODELL, 'instructions': system,
-               'audio': {'input': {'turn_detection': None, 'transcription': {'model': STT_MODELL, 'language': 'de'}},
+               'audio': {'input': {'turn_detection': erkennung,
+                                   'transcription': {'model': STT_MODELL, 'language': 'de'}},
                          'output': {'voice': stimme}}}
     kopf = {'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'}
     with _anfrage(f'{OPENAI}/realtime/client_secrets', json.dumps({'session': sitzung}).encode(), kopf) as r:

@@ -137,3 +137,14 @@ def test_echtzeit_schluessel(netz):
     assert sitzung['audio']['output']['voice'] == 'ash' and sitzung['instructions'] == 'SYS'
     with pytest.raises(S.SprachFehler):
         S.echtzeit_schluessel('SYS', 'boese stimme', key='sk-x')
+
+
+def test_echtzeit_schluessel_freihaendig(netz):
+    gesendet, antworten = netz
+    antworten.append(json.dumps({'value': 'ek_9'}).encode())
+    vad = {'type': 'server_vad', 'threshold': 0.75, 'prefix_padding_ms': 300, 'silence_duration_ms': 1200,
+           'create_response': True, 'interrupt_response': True}
+    S.echtzeit_schluessel('SYS', 'cedar', key='sk-x', vad=vad)
+    eingang = json.loads(gesendet[0].data)['session']['audio']['input']
+    assert eingang['turn_detection'] == vad
+    assert eingang['transcription']['language'] == 'de'

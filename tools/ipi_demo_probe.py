@@ -1,6 +1,10 @@
 """Misst die Kette von „Ipi live“ ohne Mikrofon: OpenAI spricht eine Testfrage, die Kette beantwortet sie.
 
-Aufruf (Dev-Server vorher stoppen – importiert app.py):
+ACHTUNG: Das Skript importiert app.py, und app.py LÖSCHT beim Start ALLE Schülerdaten in data/ab.db
+(clear_all_data – Antworten, Hilfen, KI-Verlauf, Schülerliste, Tafel). Nur starten, wenn der Dev-Server gestoppt
+ist und gerade keine Klasse arbeitet.
+
+Aufruf:
   python tools/ipi_demo_probe.py [stt] [tts]      stt: openai|lokal, tts: openai|elevenlabs|lokal (Standard openai openai)
 Kostet je Lauf etwa einen Cent. Schreibt die Antwort-Tonstücke nach tools/probe_antwort_<n>.mp3|wav (nicht im Repo).
 """
