@@ -1,10 +1,26 @@
 const assert = require('assert');
 const Ipi = require('../static/ipi/ipi.js');
 
-// Sprechplan aus Text
-assert.deepStrictEqual(Ipi.mundPlan('Ja.', 50), [[50, 0.15], [50, 1], [300, 0]]);
-assert.deepStrictEqual(Ipi.mundPlan('o, i', 10), [[10, 0.85], [30, 0], [10, 0.1], [10, 0.4]]);
+// Sprechplan aus Text: [dauer_ms, öffnung, mundform] – Form aus dem Vokal (a / o = rund / e = breit), sonst null
+assert.deepStrictEqual(Ipi.mundPlan('Ja.', 50), [[50, 0.15, null], [50, 1, 'a'], [300, 0, null]]);
+assert.deepStrictEqual(Ipi.mundPlan('o, i', 10), [[10, 0.85, 'o'], [30, 0, null], [10, 0.1, null], [10, 0.4, 'e']]);
 assert.deepStrictEqual(Ipi.mundPlan('', 50), []);
+assert.deepStrictEqual(Ipi.mundPlan('üä', 10).map(p => p[2]), ['o', 'e']);
+
+// Klangfarbe -> Mundform, relativ zum gelernten Durchschnitt der Stimme (z-Wert), mit Hysterese
+assert.strictEqual(Ipi.klangForm(0, 'a'), 'a');
+assert.strictEqual(Ipi.klangForm(-1, 'a'), 'o');            // dunkler als üblich: rund
+assert.strictEqual(Ipi.klangForm(1, 'a'), 'e');             // heller als üblich: breit
+assert.strictEqual(Ipi.klangForm(-0.6, 'a'), 'a');          // knapp innerhalb: bleibt A
+assert.strictEqual(Ipi.klangForm(-0.6, 'o'), 'o');          // Hysterese: einmal rund, bleibt rund bis deutlich zurück
+assert.strictEqual(Ipi.klangForm(-0.3, 'o'), 'a');
+
+// Stimmstatistik: gleitender Mittelwert/Streuung des Klangschwerpunkts; z-Wert unabhängig von der Stimmlage
+let st = { mittel: 1200, varianz: 250 * 250 };
+for (let i = 0; i < 600; i++) { st = Ipi.klangStat(st, i % 2 ? 900 : 1500, 1000 / 60); }  // 10 s Stimme um 1200 ± 300
+assert.ok(Math.abs(st.mittel - 1200) < 60, 'Mittel ' + st.mittel);
+assert.ok(Math.abs(Math.sqrt(st.varianz) - 300) < 60, 'Streuung ' + Math.sqrt(st.varianz));
+assert.ok(Ipi.klangZ(st, 800) < -1 && Ipi.klangZ(st, 1600) > 1, 'z-Werte');
 
 // Daumenkino-Stufe: genau eine Stufe 0..n, mit Toleranz gegen Hin- und Herspringen
 assert.strictEqual(Ipi.stufe(0, 9, null), 0);

@@ -49,6 +49,11 @@ MUND_STUFEN = (12, 24, 36, 48, 61, 73, 85, 97, 110)
 VARIANTEN = {
     'basis': (None, {}),
     **{f'mund{i}': ('mund', {'aaa': a}) for i, a in enumerate(MUND_STUFEN, 1)},
+    # Mundformen für natürlicheres Sprechen (ipi.js wählt sie nach Klangfarbe bzw. Vokal): gerundet (O/U) und breit
+    # (E/I). Stärkeres eee wirkte als Grinsen mit zu vielen Zähnen – daher sanft, die dritte Stufe mit smile -0,3.
+    'o1': ('mund', {'woo': 8, 'aaa': 10}), 'o2': ('mund', {'woo': 12, 'aaa': 30}), 'o3': ('mund', {'woo': 15, 'aaa': 55}),
+    'e1': ('mund', {'eee': 4, 'aaa': 8}), 'e2': ('mund', {'eee': 6, 'aaa': 20}),
+    'e3': ('mund', {'eee': 6, 'aaa': 40, 'smile': -0.3}),
     'augen_zu': ('augen', {'blink': -20}),
     'seite': ('augen', {'pupil_x': 15, 'pupil_y': 8}),
 }

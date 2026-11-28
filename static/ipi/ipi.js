@@ -17,21 +17,45 @@
   'use strict';
 
   var OFFEN = { a: 1, 'ä': 0.8, o: 0.85, 'ö': 0.7, u: 0.6, 'ü': 0.5, e: 0.55, i: 0.4, y: 0.4 };
+  // Mundform je Vokal: 'a' = offen (aaa), 'o' = gerundet (woo: o, u, ö, ü), 'e' = breit (eee: e, i, ä, y)
+  var FORM = { a: 'a', 'ä': 'e', o: 'o', 'ö': 'o', u: 'o', 'ü': 'o', e: 'e', i: 'e', y: 'e' };
 
-  // Text -> [[dauer_ms, mundöffnung 0..1], ...]
+  // Text -> [[dauer_ms, mundöffnung 0..1, mundform|null], ...]  (null = Form des vorigen Vokals behalten)
   function mundPlan(text, msProZeichen) {
     var ms = msProZeichen || 55;
     var s = String(text || '').toLowerCase();
     var plan = [];
     for (var k = 0; k < s.length; k++) {
       var c = s.charAt(k);
-      if (Object.prototype.hasOwnProperty.call(OFFEN, c)) { plan.push([ms, OFFEN[c]]); }
-      else if (/[.!?]/.test(c)) { plan.push([ms * 6, 0]); }
-      else if (/[,;:–-]/.test(c)) { plan.push([ms * 3, 0]); }
-      else if (/\s/.test(c)) { plan.push([ms, 0.1]); }
-      else { plan.push([ms, 0.15]); }
+      if (Object.prototype.hasOwnProperty.call(OFFEN, c)) { plan.push([ms, OFFEN[c], FORM[c]]); }
+      else if (/[.!?]/.test(c)) { plan.push([ms * 6, 0, null]); }
+      else if (/[,;:–-]/.test(c)) { plan.push([ms * 3, 0, null]); }
+      else if (/\s/.test(c)) { plan.push([ms, 0.1, null]); }
+      else { plan.push([ms, 0.15, null]); }
     }
     return plan;
+  }
+
+  // Klangfarbe -> Mundform. z = Abstand des Klangschwerpunkts vom gelernten Durchschnitt der Stimme (in Streuungen):
+  // deutlich dunkler = gerundet ('o'), deutlich heller = breit ('e'), sonst offen ('a'). ±0,65 ≈ unteres/oberes Viertel;
+  // Hysterese 0,25, damit die Form nicht an der Grenze flackert. Gemessen an Basti: ~3,7 Formwechsel/s, A/O/E ≈ 50/25/25 %.
+  var FORM_GRENZE = 0.65, FORM_HYSTERESE = 0.25;
+  function klangForm(z, alt) {
+    if (z < -(alt === 'o' ? FORM_GRENZE - FORM_HYSTERESE : FORM_GRENZE)) { return 'o'; }
+    if (z > (alt === 'e' ? FORM_GRENZE - FORM_HYSTERESE : FORM_GRENZE)) { return 'e'; }
+    return 'a';
+  }
+
+  // Gleitender Mittelwert und Streuung des Klangschwerpunkts (~4 s Gedächtnis) – so passt sich die Formwahl an jede
+  // Stimme an (Basti, OpenAI, Echtzeit), ohne feste Hertz-Grenzen.
+  function klangStat(stat, zentroid, dtMs) {
+    var a = 1 - Math.exp(-Math.max(0, dtMs) / 4000);
+    var mittel = stat.mittel + (zentroid - stat.mittel) * a;
+    var abw = zentroid - mittel;
+    return { mittel: mittel, varianz: stat.varianz + (abw * abw - stat.varianz) * a };
+  }
+  function klangZ(stat, zentroid) {
+    return (zentroid - stat.mittel) / Math.sqrt(Math.max(stat.varianz, 2500));
   }
 
   // Daumenkino: Mundöffnung 0..1 -> genau EINE Stufe 0..n (0 = Grundbild). Kein Überblenden zweier Mundformen –
@@ -110,6 +134,11 @@
     this.mundBilder = Object.keys(bilder).filter(function (n) { return /^mund\d+$/.test(n); })   // mund1 … mundN
       .sort(function (a, b) { return a.slice(4) - b.slice(4); }).map(function (n) { return bilder[n]; });
     this.stufeAlt = 0; this.letzteZeit = null; this.spitze = 0.05;
+    // Mundformen: 'o' = gerundet (o1…o3), 'e' = breit (e1…e3); 'a' = Daumenkino mund1…mundN. Fehlen sie, nur 'a'.
+    function reihe(p) { return [1, 2, 3].map(function (i) { return bilder[p + i]; }).filter(Boolean); }
+    this.formBilder = { o: reihe('o'), e: reihe('e') };
+    this.form = 'a'; this.zielForm = 'a'; this.formSeit = 0; this.formStufe = 0;
+    this.klang = 1200; this.stat = { mittel: 1200, varianz: 250 * 250 }; this.freq = null;
     this.sichtbar = true;
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(function (e) { self.sichtbar = e[0].isIntersecting; }).observe(canvas);
@@ -125,7 +154,7 @@
       var dt = t - this.planStart, summe = 0, ziel = 0, fertig = true;
       for (var k = 0; k < this.plan.length; k++) {
         summe += this.plan[k][0];
-        if (dt < summe) { ziel = this.plan[k][1]; fertig = false; break; }
+        if (dt < summe) { ziel = this.plan[k][1]; if (this.plan[k][2]) { this.zielForm = this.plan[k][2]; } fertig = false; break; }
       }
       this.mundZiel = ziel;
       if (fertig) { this.planBeenden(); }
@@ -133,13 +162,17 @@
       this.analyser.getFloatTimeDomainData(this.puffer);
       var q = 0;
       for (var i = 0; i < this.puffer.length; i++) { q += this.puffer[i] * this.puffer[i]; }
-      var k2 = kontrast(pegelZuMund(Math.sqrt(q / this.puffer.length)), this.spitze, schritt);
+      var rms = Math.sqrt(q / this.puffer.length);
+      var k2 = kontrast(pegelZuMund(rms), this.spitze, schritt);
       this.spitze = k2.spitze;
       this.mundZiel = k2.z;
+      if (rms > 0.02) { this.klangMessen(schritt); }           // Klangfarbe nur, wenn gesprochen wird
     } else {
       this.mundZiel = 0;
     }
     this.mund = huelle(this.mund, this.mundZiel, schritt);
+    this.formSeit += schritt;                                    // Form höchstens alle 90 ms wechseln (kein Flackern)
+    if (this.zielForm !== this.form && this.formSeit >= 90) { this.form = this.zielForm; this.formSeit = 0; }
     if (t > this.naechstesBlinzeln) {
       this.blinzelBis = t + 130;
       this.naechstesBlinzeln = t + 3000 + Math.random() * 3000;
@@ -171,9 +204,16 @@
 
   Figur.prototype.zeichneMund = function () {
     var r = this.cfg.mund, b = this.b, ctx = this.ctx;
-    if (this.mundBilder.length >= 2) {                        // Daumenkino: genau eine Stufe, voll deckend
+    var formReihe = this.form !== 'a' ? this.formBilder[this.form] : null;
+    if (formReihe && formReihe.length) {                      // gerundet/breit: eigene, flachere Reihe (max. aaa 55)
+      var f = stufe(this.mund, formReihe.length, this.formStufe);
+      this.formStufe = f;
+      this.stufeAlt = Math.round(this.mund * MAX_OEFFNUNG * this.mundBilder.length);   // nahtloser Rückweg zu 'a'
+      if (f > 0) { this.ausschnitt(formReihe[f - 1], r, 1); }
+    } else if (this.mundBilder.length >= 2) {                 // Daumenkino: genau eine Stufe, voll deckend
       var s = stufe(this.mund * MAX_OEFFNUNG, this.mundBilder.length, this.stufeAlt);
       this.stufeAlt = s;
+      this.formStufe = Math.round(this.mund * 3);
       if (s > 0) { this.ausschnitt(this.mundBilder[s - 1], r, 1); }
     } else if (this.mund > 0.03) {
       // Notlösung: untere Hälfte des Mundbereichs nach unten dehnen, dunkle Mundöffnung dazwischen
@@ -217,16 +257,34 @@
     a.fftSize = 1024;
     node.connect(a);
     this.analyser = a; this.puffer = new Float32Array(a.fftSize);
+    this.freq = new Float32Array(a.frequencyBinCount); this.rate = node.context.sampleRate;
     this.z = 'spricht';
+  };
+
+  // Klangschwerpunkt 250–4000 Hz (geglättet ~80 ms) -> z-Wert gegenüber der gelernten Stimme -> Zielform
+  Figur.prototype.klangMessen = function (schritt) {
+    this.analyser.getFloatFrequencyData(this.freq);              // dB je Frequenzband
+    var hzJeBand = this.rate / 2 / this.freq.length, summe = 0, gewicht = 0;
+    var von = Math.ceil(250 / hzJeBand), bis = Math.min(this.freq.length - 1, Math.floor(4000 / hzJeBand));
+    for (var i = von; i <= bis; i++) {
+      var betrag = Math.pow(10, this.freq[i] / 20);
+      summe += betrag * i * hzJeBand; gewicht += betrag;
+    }
+    if (gewicht <= 0 || !isFinite(summe / gewicht)) { return; }
+    this.klang += (summe / gewicht - this.klang) * (1 - Math.exp(-schritt / 80));
+    this.stat = klangStat(this.stat, this.klang, schritt);
+    this.zielForm = klangForm(klangZ(this.stat, this.klang), this.zielForm);
   };
 
   Figur.prototype.stumm = function () {
     if (this.plan) { this.planBeenden(); }
     if (this.analyser) { try { this.analyser.disconnect(); } catch (e) { /* schon getrennt */ } this.analyser = null; }
     if (this.z === 'spricht') { this.z = 'wartet'; }
+    this.zielForm = 'a';
   };
 
   var Ipi = { erzeuge: erzeuge, mundPlan: mundPlan, stufe: stufe, huelle: huelle, pegelZuMund: pegelZuMund,
-              kontrast: kontrast, ANSTIEG_MS: ANSTIEG_MS, ABFALL_MS: ABFALL_MS, MAX_OEFFNUNG: MAX_OEFFNUNG };
+              kontrast: kontrast, klangForm: klangForm, klangStat: klangStat, klangZ: klangZ,
+              ANSTIEG_MS: ANSTIEG_MS, ABFALL_MS: ABFALL_MS, MAX_OEFFNUNG: MAX_OEFFNUNG };
   if (typeof module !== 'undefined' && module.exports) { module.exports = Ipi; } else { root.Ipi = Ipi; }
 })(this);
