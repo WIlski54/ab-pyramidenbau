@@ -1339,5 +1339,14 @@ ipi_demo.einbinden(app, socketio, lehrer_required, lambda: KI, ki_verfuegbar, ki
 
 
 if __name__ == '__main__':
-    socketio.run(app, debug=True, host='0.0.0.0', port=int(os.environ.get('PORT', 5000)),
-                 allow_unsafe_werkzeug=True)
+    port = int(os.environ.get('PORT', 5000))
+    extra = {}
+    if os.environ.get('AB_HTTPS'):           # iPad-Test im Heimnetz (ipad_test.bat): https, damit das Mikrofon geht
+        import https_lokal
+        extra = {'ssl_context': https_lokal.kontext(os.path.join(BASE_DIR, 'data', 'https')), 'debug': False}
+        if os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
+            print('\n  Auf dem iPad (gleiches WLAN) öffnen:')
+            for a in https_lokal.adressen():
+                print(f'    Schüler:   https://{a}:{port}\n    Lehrkraft: https://{a}:{port}/lehrer')
+            print('  Warnung „Verbindung nicht privat“: Details > Website besuchen.\n')
+    socketio.run(app, host='0.0.0.0', port=port, allow_unsafe_werkzeug=True, **{'debug': True, **extra})
