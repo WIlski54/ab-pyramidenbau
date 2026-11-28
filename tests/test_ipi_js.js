@@ -46,6 +46,9 @@ assert.ok(tal.z < 0.55 && tal.spitze < k.spitze, 'Tal tiefer, Spitze klingt ab '
 assert.strictEqual(Ipi.kontrast(0, 0.05, 16).z, 0);
 const leise = Ipi.kontrast(0.1, 0.05, 16);                 // leise Passage: Mindest-Bezug 0,25 verhindert Übersteuern
 assert.ok(leise.z < 0.5, 'leise bleibt klein ' + JSON.stringify(leise));
+// Unterer Boden: bis 40 % der Spitze bleibt der Mund ganz zu (Pausen zwischen Silben, M/B/P)
+assert.strictEqual(Ipi.kontrast(0.3, 0.8, 0).z, 0);         // 0,375 der Spitze -> zu
+assert.ok(Ipi.kontrast(0.5, 0.8, 0).z > 0, 'über dem Boden öffnet er');
 
 // Höchste Öffnung begrenzt: voll laut erreicht bei 9 Stufen höchstens Stufe 7
 assert.strictEqual(Ipi.stufe(1 * Ipi.MAX_OEFFNUNG, 9, null), 7);

@@ -44,9 +44,9 @@
     return Math.round(x);
   }
 
-  // Hüllkurve, zeitbasiert (gleich schnell bei 30, 60 oder 120 Bildern/s): Mund öffnet in ~40 ms, schließt in ~90 ms –
+  // Hüllkurve, zeitbasiert (gleich schnell bei 30, 60 oder 120 Bildern/s): Mund öffnet in ~40 ms, schließt in ~70 ms –
   // so folgt er Silben statt jeder kleinen Lautstärkeschwankung.
-  var ANSTIEG_MS = 40, ABFALL_MS = 90;
+  var ANSTIEG_MS = 40, ABFALL_MS = 70;
 
   // Höchste Öffnung als Anteil der Stufen: 0,75 -> bei 9 Stufen höchstens Stufe 7 (aaa 85). Ganz offen (Stufe 8–9)
   // wirkte zu weit (Stephan, 17.11.2026); der Kiefer senkt sich bei Stufe 7 noch sichtbar.
@@ -64,10 +64,15 @@
 
   // Kontrast: Öffnung relativ zur jüngsten Lautstärkespitze (klingt in ~400 ms ab) und weich gespreizt – die Täler
   // zwischen Silben werden tiefer, sonst hängt der Mund bei gleichmäßiger Stimme halb offen. Bezug mindestens 0,25,
-  // damit leise Passagen nicht übersteuern. Gibt {z, spitze} zurück (spitze für den nächsten Aufruf merken).
+  // damit leise Passagen nicht übersteuern. Unterhalb von KONTRAST_BODEN (40 % der Spitze) bleibt der Mund ganz zu –
+  // so schließt er im Satz etwa 2× pro Sekunde (Silbengrenzen, M/B/P) statt halb offen zu hängen (gemessen an Basti,
+  // 28.11.2026: vorher ~1×/s, Ø Stufe 3,5 -> jetzt ~2,2×/s, Ø Stufe 2,6).
+  // Gibt {z, spitze} zurück (spitze für den nächsten Aufruf merken).
+  var KONTRAST_BODEN = 0.4;
   function kontrast(z, spitze, dtMs) {
     spitze = Math.max(z, spitze * Math.exp(-Math.max(0, dtMs) / 400));
     var r = Math.min(1, z / Math.max(0.25, spitze));
+    r = Math.max(0, (r - KONTRAST_BODEN) / (1 - KONTRAST_BODEN));
     return { z: r * r * (3 - 2 * r), spitze: spitze };
   }
 
