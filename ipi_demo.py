@@ -225,7 +225,7 @@ def einbinden(app, socketio, lehrer_required, ki, ki_verfuegbar, ki_aufruf):
                 stuecke = sprache.denken_stream(system, list(verlauf), key=k['key'], modell=k['modell'])
             else:
                 stuecke = [ki_aufruf(system, list(verlauf))]
-            folge = sprache.saetze(stuecke)
+            folge = sprache.begrenzen(sprache.saetze(stuecke))   # höchstens 3 Sätze, 1 Frage (Kind nicht überfahren)
             for nr, satz in enumerate(folge):
                 if nr == 0:
                     zeiten['erster_satz'] = _ms(t0)

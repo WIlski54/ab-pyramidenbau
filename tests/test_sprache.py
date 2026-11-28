@@ -57,6 +57,17 @@ def test_erkennen_openai(netz):
     assert req.get_header('Authorization') == 'Bearer sk-x'
     assert b'name="model"' in req.data and S.STT_MODELL.encode() in req.data
     assert b'filename="frage.webm"' in req.data and b'RIFF..' in req.data
+    assert b'name="prompt"' in req.data and 'Ipi'.encode() in req.data   # Kontext gegen falsche Spracherkennung
+
+
+def test_erkennen_falsche_schrift_gilt_als_nicht_verstanden(netz):
+    for falsch in ('哈喽,EP', '哈喽', 'こんにちは', '…'):            # echter Fall vom 28.11.: „Hallo Ipi“ -> „哈喽,EP“
+        netz[1].append(json.dumps({'text': falsch}).encode())
+        with pytest.raises(S.SprachFehler) as e:
+            S.erkennen(b'xx', 'audio/webm', 'openai', openai_key='sk-x')
+        assert e.value.grund == 'leer', falsch
+    netz[1].append(json.dumps({'text': 'Hallo Ipi, wie geht’s?'}).encode())
+    assert S.erkennen(b'xx', 'audio/webm', 'openai', openai_key='sk-x') == 'Hallo Ipi, wie geht’s?'
 
 
 def test_erkennen_lokal(netz):
@@ -148,3 +159,29 @@ def test_echtzeit_schluessel_freihaendig(netz):
     eingang = json.loads(gesendet[0].data)['session']['audio']['input']
     assert eingang['turn_detection'] == vad
     assert eingang['transcription']['language'] == 'de'
+
+
+def test_begrenzen_hoechstens_drei_saetze():
+    stuecke = ['Ich bin Ipi. Ich ziehe Steine.', 'Der Nil ist hoch. Das ist gut.']
+    assert list(S.begrenzen(stuecke)) == ['Ich bin Ipi. Ich ziehe Steine.', 'Der Nil ist hoch.']
+
+
+def test_begrenzen_eine_frage_am_ende():
+    # Frage am Ende beendet die Antwort; was danach kommt, wird nicht mehr gesprochen
+    assert list(S.begrenzen(['Wir ziehen Schlitten.', 'Willst du mehr wissen?', 'Der Nil ist hoch.'])) == \
+        ['Wir ziehen Schlitten.', 'Willst du mehr wissen?']
+    # echte Antwort vom 28.11.: zweite Frage wird nicht mehr gesprochen
+    stuecke = ['Das kenne ich nicht. Ist das ein Spiel mit einem Ball?',
+               'Bei uns spielen die Kinder mit Tonkugeln. Du schaust doch oft zu, oder?']
+    assert list(S.begrenzen(stuecke)) == ['Das kenne ich nicht. Ist das ein Spiel mit einem Ball?']
+
+
+def test_begrenzen_rueckfrage_am_anfang():
+    # Rückfrage als erster Satz zählt als die eine Frage; danach darf erzählt werden, aber nicht mehr gefragt
+    stuecke = ['Ein Handy? Das kenne ich nicht.', 'Bei uns ruft man laut. Wie sieht es aus?']
+    assert list(S.begrenzen(stuecke)) == ['Ein Handy? Das kenne ich nicht.', 'Bei uns ruft man laut.']
+
+
+def test_begrenzen_leer_und_kurz():
+    assert list(S.begrenzen([])) == []
+    assert list(S.begrenzen(['Ja.'])) == ['Ja.']

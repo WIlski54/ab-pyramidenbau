@@ -29,7 +29,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;backgrou
 .pegel-schwelle{position:absolute;top:0;bottom:0;width:2px;background:#b3261e;opacity:.7}
 .status{min-height:1.4em;font-size:17px;color:var(--braun)}.status.fehler{color:#b3261e}
 .zeiten{font-family:ui-monospace,Consolas,monospace;font-size:13px;opacity:.85}
-.untertitel{min-height:120px;max-height:40vh;overflow-y:auto;background:#fff;border:1.5px solid var(--rand);border-radius:12px;
+.untertitel{height:clamp(150px,24vh,220px);flex:none;overflow-y:auto;overscroll-behavior:contain;   /* feste Höhe, Inhalt scrollt */background:#fff;border:1.5px solid var(--rand);border-radius:12px;
   padding:10px 14px;font-size:20px;line-height:1.45}
 .untertitel p{margin:0 0 8px}.untertitel .wer{font-weight:700;font-size:14px;opacity:.7;margin-right:6px}
 .untertitel p.unterbrochen::after{content:" …";opacity:.6}

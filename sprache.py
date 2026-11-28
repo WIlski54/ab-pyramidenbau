@@ -19,6 +19,11 @@ import uuid
 OPENAI = 'https://api.openai.com/v1'
 ELEVEN = 'https://api.elevenlabs.io/v1'
 STT_MODELL = os.environ.get('IPI_STT_MODELL') or 'gpt-4o-mini-transcribe'
+# Kontext für die Spracherkennung: Kurze Grüße („Hallo Ipi“) wurden sonst trotz language=de als Chinesisch erkannt.
+STT_HINWEIS = ('Ein Schulkind spricht Deutsch mit Ipi, einem Arbeiter beim Bau der Cheops-Pyramide im alten Ägypten. '
+               'Hallo Ipi!')
+_LATEIN = re.compile(r'[A-Za-zÄÖÜäöüß]')
+_FREMDSCHRIFT = re.compile(r'[぀-ヿ㐀-鿿가-힯Ѐ-ӿ؀-ۿ]')   # CJK, Kyrillisch, Arabisch
 TTS_MODELL = os.environ.get('IPI_TTS_MODELL') or 'gpt-4o-mini-tts'
 TTS_STIMME = os.environ.get('IPI_TTS_STIMME') or 'ash'
 ECHTZEIT_MODELL = os.environ.get('IPI_ECHTZEIT_MODELL') or 'gpt-realtime'
@@ -77,7 +82,7 @@ def erkennen(audio, mime, anbieter, openai_key='', dienst_url=''):
     if anbieter == 'openai':
         if not openai_key:
             raise SprachFehler('aus')
-        body, ct = _multipart({'model': STT_MODELL, 'language': 'de', 'response_format': 'json'},
+        body, ct = _multipart({'model': STT_MODELL, 'language': 'de', 'prompt': STT_HINWEIS, 'response_format': 'json'},
                               'file', name, audio, mime)
         url, kopf = f'{OPENAI}/audio/transcriptions', {'Authorization': f'Bearer {openai_key}', 'Content-Type': ct}
     elif anbieter == 'lokal':
@@ -89,7 +94,7 @@ def erkennen(audio, mime, anbieter, openai_key='', dienst_url=''):
         raise SprachFehler('aus')
     with _anfrage(url, body, kopf) as r:
         text = str(_json(r).get('text') or '').strip()
-    if not text:
+    if not _LATEIN.search(text) or _FREMDSCHRIFT.search(text):   # leer oder falsche Sprache erkannt („哈喽,EP“)
         raise SprachFehler('leer')
     return text[:500]
 
@@ -163,6 +168,36 @@ def saetze(stuecke, mindestlaenge=25, erste_mindestlaenge=8):
         yield puffer.strip()
 
 
+def begrenzen(stuecke, max_saetze=3, max_fragen=1):
+    """Sicherheitsnetz fürs Sprechen: höchstens max_saetze Sätze und max_fragen Fragen. Eine Frage nach Erzähltem
+    beendet die Antwort (sie steht am Ende); eine Rückfrage als erster Satz („Ein Handy?“) zählt als die eine Frage.
+    So wird ein Kind nicht „überfahren“, auch wenn das Sprachmodell die Längenregel im Prompt nicht einhält."""
+    saetze_n, fragen_n, erzaehlt = 0, 0, False
+    for stueck in stuecke:
+        behalten, ende = [], False
+        for teil in (t.strip() for t in re.split(r'(?<=[.!?…])\s+', stueck.strip()) if t.strip()):
+            frage = teil.rstrip('“”"»«').endswith('?')
+            if frage and fragen_n >= max_fragen:
+                ende = True
+                break
+            behalten.append(teil)
+            saetze_n += 1
+            if frage:
+                fragen_n += 1
+                if erzaehlt:
+                    ende = True
+                    break
+            else:
+                erzaehlt = True
+            if saetze_n >= max_saetze:
+                ende = True
+                break
+        if behalten:
+            yield ' '.join(behalten)
+        if ende:
+            return
+
+
 def echtzeit_schluessel(system, stimme, key, vad=None):
     """vad: Dict für audio.input.turn_detection (z. B. server_vad, freihändig) oder None (Sprechknopf)."""
     if not key:
@@ -172,7 +207,7 @@ def echtzeit_schluessel(system, stimme, key, vad=None):
     erkennung = dict(vad) if isinstance(vad, dict) else None
     sitzung = {'type': 'realtime', 'model': ECHTZEIT_MODELL, 'instructions': system,
                'audio': {'input': {'turn_detection': erkennung,
-                                   'transcription': {'model': STT_MODELL, 'language': 'de'}},
+                                   'transcription': {'model': STT_MODELL, 'language': 'de', 'prompt': STT_HINWEIS}},
                          'output': {'voice': stimme}}}
     kopf = {'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'}
     with _anfrage(f'{OPENAI}/realtime/client_secrets', json.dumps({'session': sitzung}).encode(), kopf) as r:
