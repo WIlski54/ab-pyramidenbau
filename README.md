@@ -180,9 +180,29 @@ Events: `ki_frage` (Schüler), `ki_einstellung` (Lehrer); `ki_nachricht`, `ki_de
 
 ## Deployment (Coolify)
 
-`Dockerfile` liegt bei. Es läuft genau **ein** Worker (`-w 1`, gunicorn `gthread` mit 100 Threads, `ASYNC_MODE=threading`), weil Online-Status, Räume und der Tafelzustand im Arbeitsspeicher liegen.
-Der Reverse-Proxy (Traefik in Coolify) muss WebSocket-Upgrades durchlassen; die Tafel startet bewusst mit Polling und wechselt dann selbst zu WebSocket.
-Umgebungsvariablen: `LEHRER_PASSWORD`, `SECRET_KEY` (fest setzen, sonst sind nach jedem Neustart alle abgemeldet), optional `KI_API_KEY`, `AUTO_LOESCHEN_STUNDEN`.
+`Dockerfile` liegt bei: Port **5000**, Healthcheck **`/health`**, genau **ein** gunicorn-Worker (`gthread`, 100 Threads,
+`ASYNC_MODE=threading`), weil Online-Status, Räume und der Tafelzustand im Arbeitsspeicher liegen. Live-Verbindungen sind nur
+von Seiten des eigenen Hosts erlaubt (`socket_origin_erlaubt`) – das funktioniert auch hinter Traefik.
+
+1. **New Resource → Application → Public Repository**, Branch `main`, Build Pack **Dockerfile**, Port **5000**.
+2. **Kein** Persistent Storage für `data/` (siehe „Wo liegen die Daten?“).
+3. Environment Variables (trägt die Lehrkraft selbst ein):
+   - Pflicht: `LEHRER_PASSWORD`, `SECRET_KEY` (fest, sonst sind nach jedem Neustart alle abgemeldet)
+   - KI: `KI_PROVIDER=openai`, `KI_API_KEY` – für Lernhilfe, Ipi-Interview und **Ipi live**
+   - optional: `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` (Stimme „Basti“ für Ipi live), `AUTO_LOESCHEN_STUNDEN`
+4. Domain mit **https** setzen und deployen. Das Mikrofon von Ipi live gibt das iPad nur auf https-Seiten frei.
+5. Prüfen: `/health` zeigt `"ki": true` (und `"elevenlabs": true`, falls gesetzt). Dann die Live-Verbindung mit Origin:
+
+   ```bash
+   curl -s -o /dev/null -w "%{http_code}
+" --http1.1 -H "Origin: https://<domain>"      -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13"      -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" "https://<domain>/socket.io/?EIO=4&transport=websocket"
+   ```
+
+   `101` = gut. Danach Dashboard offen lassen, auf einem iPad als Schüler:in anmelden – die Anmeldung muss ohne Neuladen erscheinen.
+
+**Lokal im Heimnetz testen:** `ipad_test.bat` startet mit https (Port 5443) und einer eigenen Test-CA, die einmal auf dem
+iPad installiert werden muss (Anleitung unter `http://<PC>:5080`). Auf zentral verwalteten Schul-iPads geht das nicht –
+dort nur über Coolify testen. Ohne Mikrofon reicht einfaches http (`http://<PC>:<Port>`).
 
 ## Stand
 
