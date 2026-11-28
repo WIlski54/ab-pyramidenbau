@@ -1343,10 +1343,15 @@ if __name__ == '__main__':
     extra = {}
     if os.environ.get('AB_HTTPS'):           # iPad-Test im Heimnetz (ipad_test.bat): https, damit das Mikrofon geht
         import https_lokal
-        extra = {'ssl_context': https_lokal.kontext(os.path.join(BASE_DIR, 'data', 'https')), 'debug': False}
-        if os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
-            print('\n  Auf dem iPad (gleiches WLAN) öffnen:')
-            for a in https_lokal.adressen():
-                print(f'    Schüler:   https://{a}:{port}\n    Lehrkraft: https://{a}:{port}/lehrer')
-            print('  Warnung „Verbindung nicht privat“: Details > Website besuchen.\n')
+        ordner = os.path.join(BASE_DIR, 'data', 'https')
+        extra = {'ssl_context': https_lokal.kontext(ordner), 'debug': False}
+        profil_port = int(os.environ.get('PROFIL_PORT', 5080))
+        https_lokal.profil_server(ordner, profil_port, port)
+        print('\n  iPad (gleiches WLAN) – nur beim ersten Mal einrichten:')
+        for a in https_lokal.adressen():
+            print(f'    http://{a}:{profil_port}   (Anleitung + Profil)')
+        print('  Danach öffnen:')
+        for a in https_lokal.adressen():
+            print(f'    Schüler:   https://{a}:{port}\n    Lehrkraft: https://{a}:{port}/lehrer')
+        print()
     socketio.run(app, host='0.0.0.0', port=port, allow_unsafe_werkzeug=True, **{'debug': True, **extra})
