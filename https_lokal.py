@@ -48,7 +48,12 @@ def kontext(ordner):
                     .value.get_values_for_type(x509.IPAddress)}
         except x509.ExtensionNotFound:
             drin = set()
-        if set(ips) <= drin and alt.not_valid_after_utc > datetime.datetime.now(datetime.timezone.utc):
+        try:
+            alt.extensions.get_extension_for_class(x509.ExtendedKeyUsage)   # ältere Fassung ohne diesen Vermerk: neu ausstellen
+            apple_ok = (alt.not_valid_after_utc - alt.not_valid_before_utc).days <= 397
+        except x509.ExtensionNotFound:
+            apple_ok = False
+        if apple_ok and set(ips) <= drin and alt.not_valid_after_utc > datetime.datetime.now(datetime.timezone.utc):
             return crt, key
 
     schluessel = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -56,9 +61,16 @@ def kontext(ordner):
     jetzt = datetime.datetime.now(datetime.timezone.utc)
     zert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
             .public_key(schluessel.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(jetzt - datetime.timedelta(days=1)).not_valid_after(jetzt + datetime.timedelta(days=825))
+            # Apple (iPad/Safari) lehnt Zertifikate ohne Weiter-Knopf ab, wenn sie länger als 398 Tage gelten
+            # oder der Vermerk „Server-Zertifikat“ (serverAuth) fehlt.
+            .not_valid_before(jetzt - datetime.timedelta(days=1)).not_valid_after(jetzt + datetime.timedelta(days=365))
             .add_extension(x509.SubjectAlternativeName([x509.DNSName('localhost')] +
                                                        [x509.IPAddress(ipaddress.ip_address(a)) for a in ips]), False)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(digital_signature=True, key_encipherment=True, content_commitment=False,
+                                         data_encipherment=False, key_agreement=False, key_cert_sign=False,
+                                         crl_sign=False, encipher_only=False, decipher_only=False), True)
+            .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH]), False)
             .sign(schluessel, hashes.SHA256()))
     open(key, 'wb').write(schluessel.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
                                                    serialization.NoEncryption()))
