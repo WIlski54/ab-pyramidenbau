@@ -1,7 +1,11 @@
+.env
+.claude/
 data/
+*.db
+*.db-wal
+*.db-shm
 __pycache__/
 *.pyc
-.env
 .venv/
 .pytest_cache/
 tools/probe_antwort_*

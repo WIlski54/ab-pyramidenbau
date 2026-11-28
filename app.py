@@ -54,9 +54,22 @@ app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
+def socket_origin_erlaubt(origin, environ):
+    """Live-Verbindungen nur von Seiten dieses Hosts – das Schema zählt dabei nicht.
+    Hinter Coolify/Traefik meldet der Proxy bei WebSocket-Upgrades X-Forwarded-Proto: wss; die Standardprüfung
+    lehnt dann jeden Browser (Origin https://…) ab, '*' wiederum ließe fremde Seiten mit den Cookies der Kinder verbinden."""
+    from urllib.parse import urlsplit
+    teile = urlsplit(origin or '')
+    if teile.scheme not in ('http', 'https') or not teile.netloc:
+        return False
+    erlaubt = {environ.get('HTTP_HOST', ''), environ.get('HTTP_X_FORWARDED_HOST', '').split(',')[0].strip()}
+    erlaubt |= {urlsplit(o.strip()).netloc for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip()}
+    return teile.netloc.lower() in {h.lower() for h in erlaubt if h}
+
+
 socketio = SocketIO(
     app,
-    cors_allowed_origins=os.environ.get('CORS_ORIGINS') or None,
+    cors_allowed_origins=socket_origin_erlaubt,
     async_mode=os.environ.get('ASYNC_MODE') or None,
     max_http_buffer_size=2_000_000,       # Bilder der Lehrer-Ebene (max. 300 KB, base64) passen sicher hinein
 )
@@ -319,6 +332,12 @@ def lehrer_required(f):
 
 
 # ── Seiten: Schüler ─────────────────────────────────────────────────────────
+@app.route('/health')
+def health():
+    """Für den Healthcheck von Coolify/Docker – verrät nur, ob die KI-Bausteine eingerichtet sind."""
+    return jsonify(ok=True, ki=bool(KI['key']), elevenlabs=bool(os.environ.get('ELEVENLABS_API_KEY')))
+
+
 @app.route('/')
 def index():
     return redirect(url_for('arbeitsblatt'))
