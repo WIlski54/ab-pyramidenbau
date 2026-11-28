@@ -1,21 +1,26 @@
 """Misst die Kette von „Ipi live“ ohne Mikrofon: OpenAI spricht eine Testfrage, die Kette beantwortet sie.
 
-ACHTUNG: Das Skript importiert app.py, und app.py LÖSCHT beim Start ALLE Schülerdaten in data/ab.db
-(clear_all_data – Antworten, Hilfen, KI-Verlauf, Schülerliste, Tafel). Nur starten, wenn der Dev-Server gestoppt
-ist und gerade keine Klasse arbeitet.
+Das Skript nutzt eine eigene Wegwerf-Datenbank (AB_DB_PATH) – die Daten der laufenden App bleiben unberührt,
+es kann also auch bei laufendem Dev-Server gestartet werden.
 
 Aufruf:
   python tools/ipi_demo_probe.py [stt] [tts]      stt: openai|lokal, tts: openai|elevenlabs|lokal (Standard openai openai)
 Kostet je Lauf etwa einen Cent. Schreibt die Antwort-Tonstücke nach tools/probe_antwort_<n>.mp3|wav (nicht im Repo).
 """
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WURZEL))
 os.chdir(WURZEL)
+_ORDNER = tempfile.mkdtemp(prefix='ab_probe_')                       # eigene Datenbank, nicht data/ab.db
+atexit.register(shutil.rmtree, _ORDNER, True)
+os.environ['AB_DB_PATH'] = os.path.join(_ORDNER, 'ab_probe.db')
 os.environ.setdefault('LEHRER_PASSWORD', 'probe')
 os.environ['ASYNC_MODE'] = 'threading'
 import app as A  # noqa: E402

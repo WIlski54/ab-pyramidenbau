@@ -34,7 +34,9 @@ from flask_socketio import SocketIO, emit, join_room
 
 load_dotenv()
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, 'data', 'ab.db')
+# AB_DB_PATH: eigene Datenbank, z. B. für Tests und Werkzeuge – sonst würden sie die Daten der laufenden App
+# leeren (clear_all_data beim Start) und Test-Schüler im Dashboard hinterlassen.
+DB_PATH = os.environ.get('AB_DB_PATH') or os.path.join(BASE_DIR, 'data', 'ab.db')
 TZ = ZoneInfo('Europe/Berlin')
 
 # ── ANPASSEN: Kopf des Arbeitsblatts (Inhalt: templates/ab_inhalt.html) ─────
