@@ -449,8 +449,8 @@ const clickables=[];
   terrain.receiveShadow=true;terrain.castShadow=true;
   terrain.userData.keyFn=(hit)=>{const p=hit.point;
     if(sdBox(p.x,p.z,QUARRY)<0.1) return 'steinbruch';if(sdBox(p.x,p.z,VILLAGE)<0) return 'arbeiterstadt';
-    if(sdBox(p.x,p.z,QUAY)<0.05) return 'hafen';if(p.x<-4.3) return 'nil';if(roadDist(p.x,p.z)<0.4) return 'transport';
-    if(sdBox(p.x,p.z,PLAT)<0) return 'pyramide';return 'personal';};
+    if(sdBox(p.x,p.z,QUAY)<0.05) return 'hafen';if(p.x-nileEdge(p.z)<0.35) return 'nil';if(roadDist(p.x,p.z)<0.4) return 'transport';
+    if(sdBox(p.x,p.z,PLAT)<0) return 'pyramide';return naheBereich(p)||false;};   // false = Boden getroffen, nichts dahinter suchen
   scene.add(terrain);clickables.push(terrain);
 }
 
@@ -503,7 +503,7 @@ const waterPanels=[];
     if(k<N){const b=2*k;idx.push(b,b+1,b+2,b+1,b+3,b+2);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
   g.setAttribute('topY',new THREE.Float32BufferAttribute(top,1));g.setAttribute('along',new THREE.Float32BufferAttribute(along,1));g.setIndex(idx);
-  const m=new THREE.Mesh(g,new THREE.ShaderMaterial({vertexShader:wallVS,fragmentShader:wallFS,side:THREE.DoubleSide}));m.userData.key='steinbruch';scene.add(m);clickables.push(m);
+  const m=new THREE.Mesh(g,new THREE.ShaderMaterial({vertexShader:wallVS,fragmentShader:wallFS,side:THREE.DoubleSide}));m.userData.keyFn=(hit)=>sdBox(hit.point.x,hit.point.z,QUARRY)<1.0?'steinbruch':false;scene.add(m);clickables.push(m);   // Schnittkante: nur am Steinbruch
   const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wpos,3));wg.setAttribute('aTop',new THREE.Float32BufferAttribute(wtop,1));
   wg.setAttribute('aAlong',new THREE.Float32BufferAttribute(walong,1));wg.setIndex(idx);
   const wm=new THREE.Mesh(wg,new THREE.ShaderMaterial({uniforms:{uTime:U.time},vertexShader:waterVS,fragmentShader:waterFS,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
@@ -692,7 +692,7 @@ const palmMeshes=[];
   const crownGeo=mergeGeometries(fronds);
   const trunkM=new THREE.InstancedMesh(tr,std(0x8b6b45),palms.length),crownM=new THREE.InstancedMesh(crownGeo,std(0x4f8a35,{side:THREE.DoubleSide,roughness:0.8}),palms.length),
         dateM=new THREE.InstancedMesh(dates,std(0xa0612a),palms.length);
-  [trunkM,crownM,dateM].forEach(m=>{m.castShadow=true;m.receiveShadow=true;m.userData.key='nil';scene.add(m);clickables.push(m);palmMeshes.push(m);});
+  [trunkM,crownM,dateM].forEach(m=>{m.castShadow=true;m.receiveShadow=true;scene.add(m);palmMeshes.push(m);});   // Palmen: Deko, kein Klickziel
 }
 function updatePalms(t){const dm=new THREE.Object3D();
   palms.forEach((p,i)=>{dm.position.set(p.x,p.y-0.02,p.z);dm.rotation.set(0,p.rot,p.lean+0.03*Math.sin(t*1.3+p.ph));dm.scale.setScalar(p.s);dm.updateMatrix();
@@ -1242,11 +1242,18 @@ function updateTour(dt){if(!tour.active) return;tour.timer+=dt;$('prog').firstEl
    Klicks
    ===================================================================== */
 const ray=new THREE.Raycaster();const ndc=new THREE.Vector2();
+/* Boden außerhalb der festen Zonen: nur dann eine Infobox, wenn der Klick nah am Ziel eines Bereichs liegt
+   (Werkstatt, Versorgung, Verwaltung …) – leerer Sand öffnet nichts. */
+const NAH_RADIUS=1.2;
+function naheBereich(p){let best=null,bd=NAH_RADIUS;
+  for(const L of LABELS){if(L.key==='personal'||L.key==='spitze') continue;const t=L.dynT?L.dynT():(L.t?new V3(...L.t):null);if(!t) continue;
+    const d=Math.hypot(t.x-p.x,t.z-p.z);if(d<bd){bd=d;best=L.key;}}
+  return best;}
 function isShown(o){while(o){if(!o.visible) return false;o=o.parent;}return true;}
 function keyOf(h){let o=h.object;while(o){if(o.userData.keyFn) return o.userData.keyFn(h);if(o.userData.key) return o.userData.key;o=o.parent;}return null;}
 function pick(cx,cy){const rc0=canvas.getBoundingClientRect();const W=rc0.width||innerWidth,H=rc0.height||innerHeight;
   ndc.set((cx-rc0.left)/W*2-1,-((cy-rc0.top)/H)*2+1);ray.setFromCamera(ndc,camera);
-  for(const h of ray.intersectObjects(clickables,true)){if(!isShown(h.object)) continue;const k=keyOf(h);if(k) return k;}return null;}
+  for(const h of ray.intersectObjects(clickables,true)){if(!isShown(h.object)) continue;const k=keyOf(h);if(k) return k;if(k===false) return null;}return null;}   // false: undurchsichtig ohne Infobox (Boden) – nicht zum Wasser darunter durchklicken
 let down=null;
 canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};});
 canvas.addEventListener('pointerup',e=>{if(!down) return;if(Math.hypot(e.clientX-down.x,e.clientY-down.y)<7){const k=pick(e.clientX,e.clientY);if(k){if(tour.active) stopTour();openInfo(k);}}down=null;});
